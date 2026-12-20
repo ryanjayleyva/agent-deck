@@ -9,7 +9,7 @@ The launcher itself already lists many agents in [`agents.conf`](agents.conf).
 What is agent-specific is reading an agent's past sessions. Claude Code and Pi
 have a reader, [`sessions/claude.zsh`](sessions/claude.zsh) and
 [`sessions/pi.zsh`](sessions/pi.zsh), which
-[`bin/session-browser`](bin/session-browser) picks with `--agent`, and
+[`bin/session-browser`](bin/session-browser) loads together, one section each, and
 [`bin/handoff`](bin/handoff) has its own lookup for each.
 
 | Agent       | Session support | Who                 |
@@ -41,18 +41,19 @@ the reference. For a new agent, work out:
 Then add:
 
 - `sessions/<agent>.zsh`, a reader that provides the same names as the Claude
-  Code one. Its header lists them:
-  - `agent_name`, `browser_title` and `default_projects_directory`
-  - `load_sessions`, which fills the lists of sessions and projects that
-    `session-browser` draws
-  - `project_folder_for`, `read_session_title`, `read_project_directory` and
-    `read_latest_messages`
+  Code one, each starting with the agent's name because every reader is sourced
+  together. Its header lists them:
+  - `<agent>_agent_name`, `<agent>_browser_title` and
+    `<agent>_default_projects_directory`
+  - `<agent>_session_id`, which `session-browser` calls for every
+    `<folder>/*.jsonl` file it finds
+  - `<agent>_project_folder_for`, `<agent>_read_session_title`,
+    `<agent>_read_project_directory` and `<agent>_read_latest_messages`
 - A short section in the README, like the one for Claude Code, naming the
   folder the sessions are read from and what the prompt contains.
 
-- `bin/session-browser` takes the reader's name from `--agent`, so
-  `sessions/<agent>.zsh` is picked up by name. Allow it in `bin/handoff` and
-  in the `sessions_agent` option of `init.lua` too.
+- `bin/session-browser` picks up every `sessions/<agent>.zsh` by name, in
+  alphabetical order. Allow it in `bin/handoff` too.
 - `bin/handoff` is a bash script and can't use a zsh reader, so it has its own
   copy of the rule that turns a directory into the agent's project folder, and
   of how a session id maps to a file. Add yours next to the Claude Code and Pi
