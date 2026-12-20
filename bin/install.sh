@@ -4,7 +4,7 @@
 # Usage: install.sh <binary> --options        list the ways to install it here
 #        install.sh <binary> --method <name>  install it with one of them
 #
-# <binary> is the first binary in agents.conf, such as claude or cursor-agent.
+# <binary> is the first binary in agents.conf, such as claude or opencode.
 # --options prints one "method|command" line per way, such as
 # "curl|curl -fsSL https://claude.ai/install.sh | bash". The methods are brew,
 # curl, and npm, and which ones appear depends on the OS and on what is
