@@ -13,9 +13,9 @@ picks up the task where the last agent stopped.
 
 The picker opens as a popup or as a pane beside your work, filters by name, and
 starts the agent in the focused pane's directory. It remembers your last pick
-and can pass extra arguments such as `--resume`. 21 agents are supported out of
-the box, with a menu to install the ones you don't have yet, and you can add
-your own with one line in `agents.conf`.
+and can pass extra arguments such as `--resume`. Claude Code, Pi and OpenCode
+are supported out of the box, with a menu to install the ones you don't have
+yet, and you can add your own with one line in `agents.conf`.
 
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
@@ -138,8 +138,7 @@ The install runs in the picker, and when it finishes the agent moves to the
 
 - Homebrew on Linux has no casks, so the agents that macOS installs with a cask
   are curl-only there.
-- Which methods appear depends on the agent. For example, Auggie installs with
-  npm only, and Trae Agent only has its install page.
+- Which methods appear depends on the agent and your OS.
 - Some installers change `PATH` for new shells only. If the picker says the
   agent is installed but not on `PATH`, open a new shell.
 
@@ -162,43 +161,13 @@ back to the list.
 > with the ID. Other agents may behave differently.
 
 Arguments go straight to the agent, so what works depends on the agent. The
-agents don't share one flag, and Trae Agent can't resume at all. Run
-`<agent> --help` to see what yours accepts.
+agents don't share one flag. Run `<agent> --help` to see what yours accepts.
 
 | Agent        | Continue the last session | Pick a session                       | Other examples             |
 | ------------ | ------------------------- | ------------------------------------ | -------------------------- |
-| Aider        | `--restore-chat-history`  | none                                 | `--model <model>`          |
-| Amp          | none                      | `threads continue <thread-id>`       | `--model <provider/name>`  |
-| Auggie       | `--continue`              | `--resume`                           | `--model <name>`           |
 | Claude Code  | `--continue`              | `--resume`                           | `--model <alias>`          |
-| Cline        | none                      | `--id <session-id>`                  | `-m <model-id>`            |
-| CodeBuddy    | `--continue`              | `--resume`                           | `--model <model>`          |
-| Codex        | `resume --last`           | `resume`                             | `--model <name>`           |
-| Copilot CLI  | `--continue`              | `--resume`                           | `--model=<model>`          |
-| Crush        | `--continue`              | `--session <id>`                     | `--cwd <dir>`              |
-| Cursor CLI   | `--continue`              | `--resume <chatId>`                  | `--model <model>`          |
-| Droid        | `--resume`                | `--resume <sessionId>`               | `-m <id>`                  |
-| Gemini CLI   | `--resume`                | `--resume <index or uuid>`           | `-m <model>`               |
-| Goose        | `session --resume`        | `session --resume --session-id <id>` | `session -n <name>`        |
-| Kimi Code    | `--continue`              | `--session` or `--session <id>`      | `--model <model>`          |
-| Kiro CLI     | `--resume`                | `--resume-picker`                    | `--model <model>`          |
-| Mistral Vibe | `--continue`              | `--resume` or `--resume <id>`        | `--agent <name>`           |
 | OpenCode     | `--continue`              | `--session <id>`                     | `--model <provider/model>` |
 | Pi           | `--continue`              | `--resume`                           | `--model <pattern>`        |
-| Qoder CLI    | `--continue`              | `--resume [id]`                      | `-m <model>`               |
-| Qwen Code    | `--continue`              | `--resume <id>`                      | `-m <model>`               |
-| Trae Agent   | none                      | none                                 | `--provider <name>`        |
-
-Notes:
-
-- Aider replays the chat history file in the project. It isn't a session
-  resume, and you can't choose a session.
-- Amp's docs only show `threads continue` with a thread ID.
-- Cline has no continue-last flag. Run `cline history` to list sessions.
-- Codex's `resume` is a subcommand. On its own it opens a picker. Codex limits
-  `--last` to the current directory unless you add `--all`.
-- Goose starts sessions with the `session` subcommand, so the arguments include
-  it.
 
 This table comes from each agent's official docs and can change between
 versions. The Claude Code flags were also checked against `claude --help`.
@@ -234,8 +203,7 @@ only shows up when that agent has sessions.
 | Pi          | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
 
 Claude Code and Pi are the agents whose sessions you can browse today. Any agent
-that can read a file can receive the prompt. To add another one, see
-[CONTRIBUTING.md](CONTRIBUTING.md).
+that can read a file can receive the prompt.
 
 A Pi session is a tree in one file, so the preview also shows a branch you went
 back from.
@@ -291,11 +259,6 @@ rex config reload
 
 Remove the `require` line from `~/.config/rex/init.lua` and reload.
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, where help is needed, and
-how to name a pull request.
-
 ## Feedback
 
 Found a bug or have an idea? [Open an issue][issues] or
@@ -306,4 +269,4 @@ Found a bug or have an idea? [Open an issue][issues] or
 
 ## License
 
-Apache License 2.0](LICENSE)
+[Apache License 2.0](LICENSE)
