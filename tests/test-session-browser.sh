@@ -28,7 +28,7 @@ printf '%s\n' '{"type":"session","cwd":"/x"}' \
 
 # Run the browser, quit at once, and strip the colors and cursor codes.
 run() {
-  (cd "$here" && printf 'q' | env -i HOME="$home" PATH="$PATH" zsh "$browser" "$@" 2>&1) |
+  (cd "$here" && printf 'q' | env -i HOME="$home" PATH="$PATH" zsh "$browser" 2>&1) |
     LC_ALL=C sed $'s/\033\\[[0-9;?]*[A-Za-z]//g'
 }
 
