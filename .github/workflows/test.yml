@@ -31,7 +31,7 @@ jobs:
           for f in bin/install.sh bin/handoff lib/install/*.sh lib/login-path.sh tests/*.sh; do
             bash -n "$f"
           done
-          for f in bin/agent-picker bin/session-browser lib/tui.zsh sessions/claude.zsh; do
+          for f in bin/agent-picker bin/session-browser lib/tui.zsh sessions/*.zsh; do
             zsh -n "$f"
           done
 
