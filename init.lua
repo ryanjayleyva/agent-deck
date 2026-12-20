@@ -19,9 +19,6 @@
 --   close_key chord that closes the focused pane, so you can always leave the
 --             picker or the session browser, or false to skip binding (do this
 --             if you already bind pane.close). Default "ctrl+a>x"
---   sessions_agent
---             whose sessions the browser lists: "claude" or "pi".
---             Default "claude"
 --   agents    path to your own agents file (see agents.conf).
 --             Default: agents.conf shipped with this repo
 --   bounds    popup size as { x, y, width, height } fractions.
@@ -110,8 +107,6 @@ function M.setup(opts)
 	if close_key == nil then
 		close_key = "ctrl+a>x"
 	end
-	local sessions_agent = opts.sessions_agent or "claude"
-	local sessions_title = sessions_agent == "pi" and "Pi" or "Claude Code"
 	local sessions_key = opts.sessions_key
 	if sessions_key == nil then
 		sessions_key = "ctrl+a>shift+["
@@ -167,7 +162,7 @@ function M.setup(opts)
 
 	rex.action({
 		name = "browse_sessions",
-		title = "Browse " .. sessions_title .. " Sessions",
+		title = "Browse Sessions",
 		category = "Agents",
 
 		run = function(ctx)
@@ -180,7 +175,7 @@ function M.setup(opts)
 				side = "before",
 				ratio = 1 - ratio,
 				focus = true,
-				layout = script_layout(ctx, session_browser, "--agent", sessions_agent),
+				layout = script_layout(ctx, session_browser),
 			})
 		end,
 	})
