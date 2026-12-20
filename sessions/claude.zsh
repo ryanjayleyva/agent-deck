@@ -5,29 +5,36 @@
 # Sourced by bin/session-browser, next to the other readers, so every name here
 # starts with the agent's name. It only defines functions and constants. A reader
 # for another agent provides the same names with its own prefix:
-#   <agent>_agent_name                   the agent, as in "No Claude Code sessions"
-#   <agent>_browser_title                the heading of its section of the browser
-#   <agent>_default_projects_directory   the folder to read when none is given
-#   <agent>_session_id FILE              set REPLY to the id of a session
-#   <agent>_project_folder_for DIR       print the project folder for a directory
-#   <agent>_read_session_title FILE      print the title of a session, or nothing
-#   <agent>_read_project_directory FILE  print the directory a session ran in
-#   <agent>_read_latest_messages FILE N  print the last N messages of a session
-# session-browser lists the *.jsonl files one folder down in the projects folder.
+#   <agent>_browser_title              the heading of its section of the browser
+#   <agent>_load_sessions              call add_session for each session, newest
+#                                      first, and quietly none when it has none
+#   <agent>_project_folder_for DIR     print the project key for a directory
+#   <agent>_read_session_title REF     print the title of a session, or nothing
+#   <agent>_read_project_directory REF print the directory a session ran in
+#   <agent>_read_latest_messages REF N print the last N messages of a session
+#   <agent>_transcript REF             print the path of a .jsonl transcript for
+#                                      handoff
+# REF is what <agent>_load_sessions gave add_session to stand for the session:
+# for Claude Code the path of its transcript.
 #
 # Claude Code keeps one folder per project in $CLAUDE_CONFIG_DIR/projects, or
 # ~/.claude/projects, with one JSONL transcript per session in it.
 # claude_read_session_title and claude_read_latest_messages need jq, and
 # session-browser only calls them when it is installed.
 
-claude_agent_name="Claude Code"
 claude_browser_title="Claude Sessions"
-claude_default_projects_directory=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects
 
-# Set REPLY to the id of the session in file $1. Subagent transcripts live deeper, in a
-# folder named after their session, so they are not listed.
-claude_session_id() {
-  REPLY=${${1:t:r}//[[:cntrl:]]/ }
+# Add the sessions in the projects folder, newest first. Subagent transcripts
+# live deeper, in a folder named after their session, so they are not listed.
+claude_load_sessions() {
+  local directory=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects
+  local file stamp
+
+  # (N.om): no error when nothing matches, plain files only, newest first.
+  for file in $directory/*/*.jsonl(N.om); do
+    zstat -A stamp +mtime $file
+    add_session claude ${file:h:t} $file ${${file:t:r}//[[:cntrl:]]/ } $stamp[1]
+  done
 }
 
 # Print the name of the folder Claude Code keeps a directory's sessions in. It
@@ -90,4 +97,9 @@ claude_read_latest_messages() {
                   | .message.content[]? | select(.type == "text")
                   | "ai: " + (.text | flat))
   ' $1 2>/dev/null | tail -n $2
+}
+
+# Print the transcript of the session in file $1, which is the file itself.
+claude_transcript() {
+  print -r -- $1
 }
