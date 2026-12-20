@@ -1,24 +1,21 @@
 # rex-agent-launcher
 
-**Setup walkthrough:**
-[I Built a Rex Launcher for Terminal Coding Agents](https://rjleyva.com/posts/rex/i-built-a-rex-launcher-for-terminal-coding-agents/)
+![Rex agent launcher](assets/rex-agent-launcher-preview.png)
+
+Step-by-step setup: [I Built a Rex Launcher for Terminal Coding Agents](https://rjleyva.com/posts/rex/i-built-a-rex-launcher-for-terminal-coding-agents/)
 
 A launcher for [Rex](https://www.superlogical.com/rex/docs) that starts the
-terminal coding agent you prefer with one keypress. Open it as a popup or as a
-pane beside your work, filter by name, and start the agent in the focused pane's
-directory. It remembers your last pick and can pass extra arguments such as
-`--resume`. 21 agents are supported out of the box, with a menu to install the
-ones you don't have yet, and you can add your own with one line in
-`agents.conf`.
+terminal coding agent you prefer with one keypress, and hands your work from one
+agent to another without starting over. Hit a usage limit or want a second
+opinion? Browse your sessions `ctrl+a>shift+[`, press `enter`, and paste the
+prompt it copies into any other agent. It reads the earlier transcript and
+picks up the task where the last agent stopped.
 
-Open the picker in one of two views:
-
-| View          | Key              | What it does                                    |
-| ------------- | ---------------- | ----------------------------------------------- |
-| Popup         | `ctrl+a>shift+y` | floats over your work                           |
-| Pane on right | `ctrl+a>shift+u` | splits the focused pane, so you keep it in view |
-
-![Rex agent launcher popup demo](assets/rex-agent-launcher-popup-preview.gif)
+The picker opens as a popup or as a pane beside your work, filters by name, and
+starts the agent in the focused pane's directory. It remembers your last pick
+and can pass extra arguments such as `--resume`. 21 agents are supported out of
+the box, with a menu to install the ones you don't have yet, and you can add
+your own with one line in `agents.conf`.
 
 Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
 or `pacman -S zsh` on Linux).
@@ -28,58 +25,41 @@ The launcher hasn't been tried by hand on a Linux machine. Please
 
 ## Features
 
+- Hand a session to any other agent: browse your sessions in a pane on the
+  left, preview one, and copy a prompt that points the next agent at it. See
+  [Hand off a session to another agent](#hand-off-a-session-to-another-agent).
 - Installed agents are listed first. The rest sit in a collapsed "Not installed"
   group.
 - Install a missing agent from the picker with Homebrew, curl, or npm.
 - Type to filter the list by name.
 - The agent you launched last is preselected and tagged `(Last used)`.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
-- Browse your Claude Code or Pi sessions in a pane on the left, preview one, and
-  copy a prompt that points any other agent at it. See
-  [Continue a Claude Code or Pi session in another agent](#continue-a-claude-code-or-pi-session-in-another-agent).
 
 ## Get started
 
-1. Clone the repo into your Rex config directory:
+Clone the repo into your Rex config directory, add one line to
+`~/.config/rex/init.lua`, and reload:
 
-   ```bash
-   git clone https://github.com/ryanjayleyva/rex-agent-launcher \
-     ~/.config/rex/rex-agent-launcher
-   ```
+```bash
+git clone https://github.com/ryanjayleyva/rex-agent-launcher \
+  ~/.config/rex/rex-agent-launcher
+```
 
-2. Add this line to `~/.config/rex/init.lua`. If you already have one, add it
-   below your existing lines and keep the rest as is:
+```lua
+require("rex-agent-launcher").setup()
+```
 
-   ```lua
-   require("rex-agent-launcher").setup()
-   ```
+```bash
+rex config check
+rex config reload
+```
 
-3. Check and reload the config:
+Press `ctrl+a>shift+y` for the popup or `ctrl+a>shift+u` for the pane, pick an
+agent and press `enter`. `ctrl+a>x` closes either one.
 
-   ```bash
-   rex config check
-   rex config reload
-   ```
-
-4. Press `ctrl+a>shift+y` to open the picker in a popup, or `ctrl+a>shift+u`
-   to open it in a pane on the right. Select an agent and press `enter`.
-   Press `ctrl+a>x` to close the popup or pane.
-
-   `ctrl+a>shift+y` is a chord: press `ctrl+a`, release it, then press
-   `shift+y`.
-
-The launcher also binds `ctrl+a>x` to `pane.close`, so you can always exit.
-If you already bind `pane.close`, set `close_key = false`. If any of the
-launcher's keys is already bound in your config, or does nothing, change it in
-[Change the keys](#change-the-keys).
-
-**Agent shows as "Not installed" but it is?** The launcher reads your shell's
-`PATH`, including `~/.zshrc`, so an agent on your `PATH` in a new terminal
-should show up. If one doesn't, check that `which <agent>` works in a fresh
-terminal. If it does and the picker still misses it, put the line in
-`~/.zprofile` instead, for example `export PATH="$HOME/.local/bin:$PATH"`. On
-Linux, keep your Homebrew `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"`
-line there too.
+If an agent shows as "Not installed" but it is, check that `which <agent>` works
+in a fresh terminal. The launcher reads your shell's `PATH`, including
+`~/.zshrc`.
 
 ## Change the keys
 
@@ -92,83 +72,29 @@ The launcher binds four keys. Each is an option you pass to `setup()`:
 | `sessions_key` | `ctrl+a>shift+[` | session browser         | `browse_sessions`   |
 | `close_key`    | `ctrl+a>x`       | closes the focused pane | `pane.close`        |
 
-### Change a key
+Pass any of them to `setup()` to change it, or `false` to skip the binding and
+use your own `rex.bind` with the action from the table:
 
-1. Open `~/.config/rex/init.lua` and find the `setup()` line from
-   [Get started](#get-started).
-2. Set the keys you want inside it. The default is every key as shown here:
+```lua
+require("rex-agent-launcher").setup({
+  popup_key = "ctrl+space>a",
+  close_key = false,
+})
+rex.bind("ctrl+b>x", "pane.close")
+```
 
-   ```lua
-   -- default
-   require("rex-agent-launcher").setup({
-     popup_key = "ctrl+a>shift+y",    -- popup
-     pane_key = "ctrl+a>shift+u",     -- pane on the right
-     sessions_key = "ctrl+a>shift+[", -- session browser
-     close_key = "ctrl+a>x",          -- close the focused pane
-   })
-   ```
+`ratio` sets the share of the width the existing pane keeps when the picker or
+the session browser opens beside it (0 to 1, default `0.65`):
 
-   To change them, replace the keys. Leave out any you want to keep:
-
-   ```lua
-   -- changed
-   require("rex-agent-launcher").setup({
-     popup_key = "ctrl+space>a",
-     pane_key = "ctrl+space>u",
-     sessions_key = "ctrl+space>s",
-     close_key = "ctrl+space>x",
-   })
-   ```
-
-3. Check and reload, then press the new key:
-
-   ```bash
-   rex config check
-   rex config reload
-   ```
+```lua
+require("rex-agent-launcher").setup({ ratio = 0.4 })
+```
 
 > [!NOTE]
 > `key` was renamed to `popup_key` to describe it better. `key` keeps working
 > through February 2027 and is removed in March 2027. If your `init.lua` still
 > sets `key`, rename it to `popup_key` before then, or the popup will fall back
 > to the default `ctrl+a>shift+y`.
-
-### Bind a key yourself
-
-To use your own `rex.bind` instead, turn the launcher's binding off with `false`
-and bind the action from the table above. Here every key is bound by hand:
-
-```lua
-require("rex-agent-launcher").setup({
-  popup_key = false,
-  pane_key = false,
-  sessions_key = false,
-  close_key = false,
-})
-
-rex.bind("ctrl+b>a", "launch_agent")
-rex.bind("ctrl+b>u", "launch_agent_pane")
-rex.bind("ctrl+b>s", "browse_sessions")
-rex.bind("ctrl+b>x", "pane.close")
-```
-
-You can mix both ways. Turn off only the keys you want to bind yourself and
-leave the rest at their defaults.
-
-## Open in a pane on the right
-
-![Rex agent launcher pane demo](assets/rex-agent-launcher-pane-preview.gif)
-
-`ctrl+a>shift+u` opens the same picker in a new pane to the right of the
-focused one instead of a popup, so you can keep your terminal in view while the
-agent runs. To change the key, see [Change the keys](#change-the-keys).
-
-Set `ratio` to change the share of the width the existing pane keeps (0 to 1,
-default `0.65`, so the picker takes the right 35%):
-
-```lua
-require("rex-agent-launcher").setup({ ratio = 0.4 })
-```
 
 ## Picker keys
 
@@ -277,12 +203,12 @@ Notes:
 This table comes from each agent's official docs and can change between
 versions. The Claude Code flags were also checked against `claude --help`.
 
-## Continue a Claude Code or Pi session in another agent
+## Hand off a session to another agent
 
 Resuming only works inside the agent that started the session. To give a
-different agent the context of an earlier Claude Code or Pi session, press
-`ctrl+a>shift+[`. It opens a browser of your sessions in a pane on the left,
-the same size as the picker's pane on the right.
+different agent the context of an earlier session, press `ctrl+a>shift+[`. It
+opens a browser of your sessions in a pane on the left, the same size as the
+picker's pane on the right.
 
 ```text
 ╭───────────────────────────────────────╮
@@ -297,8 +223,7 @@ the same size as the picker's pane on the right.
 ╰───────────────────────────────────────╯
 ```
 
-Each agent has a section, in alphabetical order, so Claude Code comes before Pi.
-In a section every project folder is a group, with the one for the focused
+Each agent has a section, in alphabetical order. In a section every project folder is a group, with the one for the focused
 pane's directory first. Each row shows how long ago the session was last used
 and its title: the one the agent gave it, or else your first message. A section
 only shows up when that agent has sessions.
@@ -308,6 +233,9 @@ only shows up when that agent has sessions.
 | Claude Code | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message       |
 | Pi          | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
 
+Claude Code and Pi are the agents whose sessions you can browse today. Any agent
+that can read a file can receive the prompt. To add another one, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 A Pi session is a tree in one file, so the preview also shows a branch you went
 back from.
@@ -378,4 +306,4 @@ Found a bug or have an idea? [Open an issue][issues] or
 
 ## License
 
-[Apache License 2.0](LICENSE)
+Apache License 2.0](LICENSE)
