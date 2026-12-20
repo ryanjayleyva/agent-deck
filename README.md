@@ -285,27 +285,29 @@ different agent the context of an earlier Claude Code or Pi session, press
 the same size as the picker's pane on the right.
 
 ```text
-╭─ ~/Developer/my-app (2) ──────────────╮
+╭───────────────────────────────────────╮
+│ Claude Sessions                       │
+├─ ~/Developer/my-app (2) ──────────────┤
 │ 2m   Add the session browser          │
 │ 1d   fix the login redirect           │
-├─ ~/Developer/other-app (1) ───────────┤
+├───────────────────────────────────────┤
+│ Pi Sessions                           │
+├─ ~/Developer/my-app (1) ──────────────┤
 │ 2h   Fix login bug                    │
 ╰───────────────────────────────────────╯
 ```
 
-Every project folder is a group, with the one for the focused pane's directory
-first. Each row shows how long ago the session was last used and its title: the
-one the agent gave it, or else your first message. Which agent's sessions it
-lists, and where it reads them from, depends on `sessions_agent`:
+Each agent has a section, in alphabetical order, so Claude Code comes before Pi.
+In a section every project folder is a group, with the one for the focused
+pane's directory first. Each row shows how long ago the session was last used
+and its title: the one the agent gave it, or else your first message. A section
+only shows up when that agent has sessions.
 
-| `sessions_agent`     | Sessions are read from                                      | Title                                                      |
-| -------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
-| `"claude"` (default) | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message       |
-| `"pi"`               | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
+| Section     | Sessions are read from                                      | Title                                                      |
+| ----------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
+| Claude Code | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message       |
+| Pi          | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
 
-```lua
-require("rex-agent-launcher").setup({ sessions_agent = "pi" })
-```
 
 A Pi session is a tree in one file, so the preview also shows a branch you went
 back from.
