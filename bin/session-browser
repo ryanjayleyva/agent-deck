@@ -4,11 +4,10 @@
 # Usage: session-browser
 #
 # It lists every agent that has a reader in sessions/, each in a section of its
-# own, in alphabetical order: Claude Code, then Pi. Claude Code's sessions are
-# read from $CLAUDE_CONFIG_DIR/projects, or from ~/.claude/projects, and Pi's from
-# ~/.pi/agent/sessions. Every project folder in it is a group, and every session in the folder is a row, newest first. The project
-# for the current directory comes first in its section. A row shows how long ago the session was
-# last used and its title: the one the agent gave it, or else your first message.
+# own, in alphabetical order. Every project of an agent is a group, and every
+# session in it is a row, newest first. The project for the current directory
+# comes first in its section. A row shows how long ago the session was last used
+# and its title: the one the agent gave it, or else your first message.
 #
 # Keys:
 #   j/k, down/up  move the selection
@@ -18,7 +17,8 @@
 #   enter         copy the prompt and stay open, with "Copied" under the
 #                 preview, so you can paste it and come back for another. The
 #                 prompt is the one handoff prints: "Read <transcript> for
-#                 context on the previous task."
+#                 context on the previous task." The transcript is the one the
+#                 agent's reader gives for the session.
 #   esc           close the preview, or quit when it is closed
 #   q             quit
 #
@@ -31,7 +31,10 @@
 #
 # What is specific to an agent, such as where its sessions are and how to read a
 # title or a preview from one, is in sessions/<agent>.zsh. Every reader is
-# sourced, so the names in it start with the agent's name.
+# sourced, so the names in it start with the agent's name. A reader finds its
+# sessions itself and hands each to add_session below, so it can keep them in
+# files, a database or anywhere else. sessions/claude.zsh lists what a reader
+# provides.
 
 zmodload zsh/stat zsh/datetime
 
@@ -39,12 +42,9 @@ zmodload zsh/stat zsh/datetime
 agents=(${0:A:h:h}/sessions/*.zsh(N:t:r))
 multi=$(( ${#agents} > 1 ))
 
-# Where each agent keeps its sessions and how to read them.
-typeset -A projects_directories
+# How each agent finds its sessions and reads them.
 for name in $agents; do
   source "${0:A:h:h}/sessions/$name.zsh"
-  default_directory=${name}_default_projects_directory
-  projects_directories[$name]=${(P)default_directory}
 done
 handoff_script=${0:A:h}/handoff
 # read_key and key_hint, which agent-picker uses too.
@@ -104,7 +104,7 @@ border=$dim
 
 # One entry per session, newest first. The project of a session is an index into
 # the project_* arrays.
-session_files=()
+session_refs=()
 session_ids=()
 session_projects=()
 session_times=()
@@ -146,41 +146,42 @@ above=0 below=0     # sessions scrolled out of sight above and below
 # The lines of the preview, one entry per line: see build_preview.
 preview_plain=() preview_colored=()
 
-# Read every session of every agent into the session_* and project_* arrays. A
-# project is a folder of one agent. Each agent's files come newest first.
+# Add a session of agent $1 to the session_* and project_* arrays. $2 is the
+# project it belongs to inside that agent, $3 the handle the agent's readers take
+# to read it, $4 the id shown in the detail line, and $5 the time it was last
+# used, in epoch seconds. A project is a folder of one agent. The readers add
+# each project's sessions newest first, so the first one added is the newest.
+add_session() {
+  local name=$1 folder=$2 ref=$3 id=$4 stamp=$5
+  local key=$name/$folder
+  local project=${project_for_folder[$key]:-0}
+
+  if (( project == 0 )); then
+    project_folders+=($folder)
+    project_agents+=($name)
+    project=${#project_folders}
+    project_for_folder[$key]=$project
+    project_newest_session+=($(( ${#session_refs} + 1 )))
+    project_session_counts+=(0)
+  fi
+  (( project_session_counts[project]++ ))
+
+  session_refs+=($ref)
+  session_ids+=($id)
+  session_projects+=($project)
+  session_times+=($stamp)
+  session_agents+=($name)
+}
+
+# Read every session of every agent. Each reader finds its own and adds them
+# with add_session, newest first, and adds none when the agent is not there.
 load_sessions() {
-  local name directory file folder key project stamp
+  local name
 
   for name in $agents; do
-    directory=$projects_directories[$name]
-    [[ -d $directory ]] || continue
-
-    # (N.om): no error when nothing matches, plain files only, newest first.
-    for file in $directory/*/*.jsonl(N.om); do
-      folder=${file:h:t}
-      key=$name/$folder
-      project=${project_for_folder[$key]:-0}
-      if (( project == 0 )); then
-        project_folders+=($folder)
-        project_agents+=($name)
-        project=${#project_folders}
-        project_for_folder[$key]=$project
-        # A project's first file is its newest one.
-        project_newest_session+=($(( ${#session_files} + 1 )))
-        project_session_counts+=(0)
-      fi
-      (( project_session_counts[project]++ ))
-
-      zstat -A stamp +mtime $file
-      ${name}_session_id $file
-      session_files+=($file)
-      session_ids+=($REPLY)
-      session_projects+=($project)
-      session_times+=($stamp[1])
-      session_agents+=($name)
-    done
+    ${name}_load_sessions
   done
-  session_count=${#session_files}
+  session_count=${#session_refs}
 }
 
 # Put the projects in sections by agent. In each, the project for the current
@@ -286,7 +287,7 @@ format_age() {
 }
 
 # Set REPLY to the title of a session: the one <agent>_read_session_title reads from
-# the file, else the session id. It is read the first time a row is drawn, so
+# the session, else the session id. It is read the first time a row is drawn, so
 # opening the browser does not read every transcript. This cannot run in a
 # $(...), or the cache would be lost with the subshell.
 session_title() {
@@ -295,7 +296,7 @@ session_title() {
 
   if (( ! ${+title_cache[$session]} )); then
     if (( have_jq )); then
-      title=$(${session_agents[$session]}_read_session_title $session_files[$session])
+      title=$(${session_agents[$session]}_read_session_title $session_refs[$session])
     fi
     # Make it one line, with single spaces.
     title=${title//[[:cntrl:]]/ }
@@ -312,7 +313,7 @@ session_title() {
 # name.
 project_label() {
   local project=$1
-  local newest=$session_files[$project_newest_session[$project]]
+  local newest=$session_refs[$project_newest_session[$project]]
   local dir
 
   if (( ! ${+project_label_cache[$project]} )); then
@@ -413,7 +414,7 @@ load_preview_messages() {
   (( ${+preview_cache[$session]} )) && return
 
   preview_cache[$session]=$(${session_agents[$session]}_read_latest_messages \
-    $session_files[$session] $preview_messages)
+    $session_refs[$session] $preview_messages)
 }
 
 # Add a line of plain text to the preview, such as why there is nothing to show.
@@ -722,8 +723,10 @@ draw() {
 copy_selected() {
   (( selected == 0 )) && return
 
-  local prompt
-  if ! prompt=$("$handoff_script" "$session_files[selected]" 2>/dev/null); then
+  local transcript prompt
+  transcript=$(${session_agents[selected]}_transcript $session_refs[selected]) &&
+    prompt=$("$handoff_script" "$transcript" 2>/dev/null)
+  if [[ -z $prompt ]]; then
     message="Could not build a prompt for this session."
     return
   fi
@@ -766,19 +769,9 @@ handle_key() {
   esac
 }
 
-if (( ! multi )) && [[ ! -d $projects_directories[$agents[1]] ]]; then
-  print -u2 "session-browser: no such folder: $projects_directories[$agents[1]]"
-  exit 1
-fi
-
 load_sessions
 if (( session_count == 0 )); then
-  if (( multi )); then
-    print -r -- "No sessions found"
-  else
-    agent_name=${agents[1]}_agent_name
-    print -r -- "No ${(P)agent_name} sessions in $projects_directories[$agents[1]]"
-  fi
+  print -r -- "No sessions found"
   print
   print -rn -- "${dim}Press any key to close${reset}"
   read -rsk1

@@ -3,7 +3,8 @@
 # one.
 #
 # Sourced by bin/session-browser. It only defines functions and constants, and
-# provides the same names as sessions/claude.zsh, which lists them.
+# provides the same names as sessions/claude.zsh, which lists them. Its REF is
+# the path of the session's file.
 #
 # Pi keeps one folder per project in ~/.pi/agent/sessions, named after the
 # directory as --<path>--, with one JSONL file per session in it, named
@@ -15,14 +16,18 @@
 # pi_read_session_title and pi_read_latest_messages need jq, and
 # session-browser only calls them when it is installed.
 
-pi_agent_name="Pi"
 pi_browser_title="Pi Sessions"
-pi_default_projects_directory=$HOME/.pi/agent/sessions
 
-# Set REPLY to the id of the session in file $1: what follows the timestamp in
-# <timestamp>_<session-id>.jsonl.
-pi_session_id() {
-  REPLY=${${${1:t:r}#*_}//[[:cntrl:]]/ }
+# Add the sessions in ~/.pi/agent/sessions, newest first. The id is what follows
+# the timestamp in <timestamp>_<session-id>.jsonl.
+pi_load_sessions() {
+  local file stamp
+
+  # (N.om): no error when nothing matches, plain files only, newest first.
+  for file in $HOME/.pi/agent/sessions/*/*.jsonl(N.om); do
+    zstat -A stamp +mtime $file
+    add_session pi ${file:h:t} $file ${${${file:t:r}#*_}//[[:cntrl:]]/ } $stamp[1]
+  done
 }
 
 # Print the name of the folder Pi keeps a directory's sessions in: the path
@@ -89,4 +94,9 @@ pi_read_latest_messages() {
        (select(.role == "assistant")
         | .content[]? | select(.type == "text") | "ai: " + (.text | flat)))
   ' $1 2>/dev/null | tail -n $2
+}
+
+# Print the transcript of the session in file $1, which is the file itself.
+pi_transcript() {
+  print -r -- $1
 }
