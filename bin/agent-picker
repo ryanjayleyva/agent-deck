@@ -232,8 +232,8 @@ count_groups() {
 }
 
 # Succeed when a word in the agent's name starts with the filter text, ignoring
-# case. "pi" finds Pi but not Copilot CLI, and "cli" finds every agent with CLI
-# in its name. The leading space lets the first word match like any other.
+# case. "code" finds Claude Code but not OpenCode, because no word in OpenCode
+# starts with it. The leading space lets the first word match like any other.
 agent_matches_filter() {
   local agent=$1
   [[ " ${(L)agent_names[agent]}" == *[\ -]"${(L)filter_query}"* ]]
