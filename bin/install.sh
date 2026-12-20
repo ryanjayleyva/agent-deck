@@ -6,8 +6,8 @@
 #
 # <binary> is the first binary in agents.conf, such as claude or opencode.
 # --options prints one "method|command" line per way, such as
-# "curl|curl -fsSL https://claude.ai/install.sh | bash". The methods are brew,
-# curl, and npm, and which ones appear depends on the OS and on what is
+# "curl|curl -fsSL https://claude.ai/install.sh | bash". The methods are brew
+# and curl, and which ones appear depends on the OS and on what is
 # installed.
 #
 # This script only picks the installer: mac.sh, linux.sh, or windows.sh, in

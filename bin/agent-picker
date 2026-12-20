@@ -12,7 +12,7 @@
 # Keys:
 #   j/k, down/up  move the selection
 #   enter         launch the agent. For one that is missing, choose how to install
-#                 it (Homebrew, curl, npm, or its install page, depending on the
+#                 it (Homebrew, curl, or its install page, depending on the
 #                 agent and the OS; see install.sh), then it joins the list.
 #   1-9           launch the Nth installed agent
 #   ctrl+e        launch the agent with extra arguments, such as --resume. This
@@ -137,7 +137,7 @@ missing_match_count=0
 filtering=0         # 1 while the user is typing a filter
 choosing=0          # 1 while the install menu is open
 choice=1            # selected row of the install menu
-install_methods=()  # brew, curl, npm, or docs, one per menu row
+install_methods=()  # brew, curl, or docs, one per menu row
 install_commands=() # what each method runs, shown beside it
 installer=${0:A:h}/install.sh
 filter_query=""

@@ -8,8 +8,8 @@
 # installer_name and define install_sources_for and make_temporary_file before
 # they call run_installer. It only defines functions.
 #
-# install_command_for and run_install read $brew_package, $curl_url and
-# $npm_package, which run_installer sets for the agent.
+# install_command_for and run_install read $brew_package and $curl_url, which
+# run_installer sets for the agent.
 
 # Print the usage text from the header comment of the script that was run.
 print_usage() {
@@ -30,7 +30,6 @@ install_command_for() {
     fi
     ;;
   curl) echo "curl -fsSL $curl_url | bash" ;;
-  npm) echo "npm install -g $npm_package" ;;
   esac
 }
 
@@ -47,9 +46,6 @@ run_install() {
     else
       brew install "$brew_package"
     fi
-    ;;
-  npm)
-    npm install -g "$npm_package"
     ;;
   curl)
     # Download first, so a dropped connection can't run half a script.
@@ -68,7 +64,7 @@ run_installer() {
   local binary=${1:-}
   local action=${2:-}
   local chosen_method=${3:-}
-  local install_sources brew_package curl_url npm_package method
+  local install_sources brew_package curl_url method
   local available_methods=()
 
   if [[ -z $binary || ($action != --options && $action != --method) ]]; then
@@ -80,13 +76,11 @@ run_installer() {
     echo "$installer_name: unknown agent: $binary" >&2
     exit 1
   fi
-  IFS='|' read -r brew_package curl_url npm_package <<<"$install_sources"
+  IFS='|' read -r brew_package curl_url <<<"$install_sources"
 
-  # The ways to install it here. Brew and npm only count when they are
-  # installed.
+  # The ways to install it here. Brew only counts when it is installed.
   [[ -n $brew_package ]] && command -v brew >/dev/null && available_methods+=(brew)
   [[ -n $curl_url ]] && available_methods+=(curl)
-  [[ -n $npm_package ]] && command -v npm >/dev/null && available_methods+=(npm)
 
   if ((${#available_methods[@]} == 0)); then
     echo "$installer_name: no automated install for $binary" >&2

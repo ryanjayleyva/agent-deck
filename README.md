@@ -30,7 +30,7 @@ The launcher hasn't been tried by hand on a Linux machine. Please
   [Hand off a session to another agent](#hand-off-a-session-to-another-agent).
 - Installed agents are listed first. The rest sit in a collapsed "Not installed"
   group.
-- Install a missing agent from the picker with Homebrew, curl, or npm.
+- Install a missing agent from the picker with Homebrew or curl.
 - Type to filter the list by name.
 - The agent you launched last is preselected and tagged `(Last used)`.
 - Add your own agents in [`agents.conf`](agents.conf), one line each.
@@ -133,7 +133,6 @@ The install runs in the picker, and when it finishes the agent moves to the
 | ------------ | -------------------------------------------- | ----------------------------------------- |
 | Homebrew     | formulae and casks, when `brew` is installed | formulae only, when `brew` is on `PATH`   |
 | curl         | the vendor's install script                  | the vendor's install script               |
-| npm          | `npm install -g`, when `npm` is installed    | `npm install -g`, when `npm` is on `PATH` |
 | Install page | opens the docs in your browser               | opens the docs, or prints the URL         |
 
 - Homebrew on Linux has no casks, so the agents that macOS installs with a cask
