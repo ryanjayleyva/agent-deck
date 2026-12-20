@@ -199,10 +199,12 @@ only shows up when that agent has sessions.
 | Section     | Sessions are read from                                      | Title                                                      |
 | ----------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
 | Claude Code | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message       |
+| OpenCode    | the SQLite database `~/.local/share/opencode/opencode.db`   | the session title                                          |
 | Pi          | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
 
-Claude Code and Pi are the agents whose sessions you can browse today. Any agent
-that can read a file can receive the prompt.
+Claude Code, OpenCode and Pi are the agents whose sessions you can browse today.
+Any agent that can read a file can receive the prompt. OpenCode needs
+[`sqlite3`](https://sqlite.org), which macOS includes, and `jq`.
 
 A Pi session is a tree in one file, so the preview also shows a branch you went
 back from.
@@ -223,6 +225,10 @@ Read /Users/you/.claude/projects/<project>/<session-id>.jsonl for context on the
 ```
 
 For Pi the path is `/Users/you/.pi/agent/sessions/--<project>--/<timestamp>_<session-id>.jsonl`.
+For OpenCode it is
+`/Users/you/.cache/rex-agent-launcher/opencode/<session-id>.jsonl`, a copy of
+the session written when you press `enter`, because OpenCode keeps its sessions
+in a database.
 
 A green "Copied" line shows under the preview. The browser stays open, so you
 can paste the prompt into any agent that can read files, for example one you
@@ -239,13 +245,18 @@ same `ratio` as the picker.
 > The prompt only holds the path, but the transcript it points to has everything
 > that was shown in that session, including any tokens or secrets. It never
 > leaves your machine unless the agent you paste it into sends it to its model.
+> For Claude Code and Pi that is the transcript the agent already keeps. For
+> OpenCode, a copy of the session's messages is written to
+> `~/.cache/rex-agent-launcher/opencode` (readable only by you) and stays there
+> until you delete it.
 
 Without Rex, [`bin/handoff`](bin/handoff) prints and copies the same prompt. It
 uses the Claude Code session it runs in, or else the most recent one for the
 current directory, or the session ID or `.jsonl` transcript file you pass. Add
-`--agent pi` to look in Pi's sessions instead. Pi sets no session ID in its
-environment, so it uses the most recent session for the current directory, or
-the ID or file you pass.
+`--agent pi` or `--agent opencode` to look in their sessions instead. Neither
+sets a session ID in its environment, so they use the most recent session for
+the current directory, or the ID or file you pass. For OpenCode this runs
+[`bin/opencode-export`](bin/opencode-export).
 
 ## Update
 
