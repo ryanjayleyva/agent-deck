@@ -28,7 +28,7 @@ jobs:
 
       - name: Syntax check the scripts
         run: |
-          for f in bin/install.sh bin/handoff lib/install/*.sh lib/login-path.sh tests/*.sh; do
+          for f in bin/install.sh bin/handoff bin/opencode-export lib/install/*.sh lib/login-path.sh tests/*.sh; do
             bash -n "$f"
           done
           for f in bin/agent-picker bin/session-browser lib/tui.zsh sessions/*.zsh; do
@@ -36,7 +36,7 @@ jobs:
           done
 
       - name: Shellcheck
-        run: shellcheck --severity=warning bin/install.sh bin/handoff lib/login-path.sh tests/*.sh
+        run: shellcheck --severity=warning bin/install.sh bin/handoff bin/opencode-export lib/login-path.sh tests/*.sh
 
       - name: Run tests
         run: bash tests/run.sh
