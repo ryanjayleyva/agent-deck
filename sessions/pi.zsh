@@ -12,52 +12,30 @@
 # session is a tree: going back to an earlier message and continuing from it
 # adds a branch to the same file. These functions read the file in order, so a
 # branch you left shows up in a preview like any other.
-# read_session_title and read_latest_messages need jq, and session-browser only
-# calls them when it is installed.
+# pi_read_session_title and pi_read_latest_messages need jq, and
+# session-browser only calls them when it is installed.
 
-agent_name="Pi"
-browser_title="Pi Sessions"
-default_projects_directory=$HOME/.pi/agent/sessions
+pi_agent_name="Pi"
+pi_browser_title="Pi Sessions"
+pi_default_projects_directory=$HOME/.pi/agent/sessions
 
-# Read every session in the projects folder, newest first.
-load_sessions() {
-  local file folder project stamp
-
-  # (N.om): no error when nothing matches, plain files only, newest first.
-  for file in $projects_directory/*/*.jsonl(N.om); do
-    folder=${file:h:t}
-    project=${project_for_folder[$folder]:-0}
-    if (( project == 0 )); then
-      project_folders+=($folder)
-      project=${#project_folders}
-      project_for_folder[$folder]=$project
-      # The files come newest first, so a project's first one is its newest.
-      project_newest_session+=($(( ${#session_files} + 1 )))
-      project_session_counts+=(0)
-    fi
-    (( project_session_counts[project]++ ))
-
-    zstat -A stamp +mtime $file
-    session_files+=($file)
-    # The id is what follows the timestamp in <timestamp>_<session-id>.jsonl.
-    session_ids+=(${${${file:t:r}#*_}//[[:cntrl:]]/ })
-    session_projects+=($project)
-    session_times+=($stamp[1])
-  done
-  session_count=${#session_files}
+# Set REPLY to the id of the session in file $1: what follows the timestamp in
+# <timestamp>_<session-id>.jsonl.
+pi_session_id() {
+  REPLY=${${${1:t:r}#*_}//[[:cntrl:]]/ }
 }
 
 # Print the name of the folder Pi keeps a directory's sessions in: the path
 # without its leading separator, with every "/", "\" and ":" replaced by a dash,
 # between two pairs of dashes. So /Users/me/my.app becomes --Users-me-my.app--.
-project_folder_for() {
+pi_project_folder_for() {
   local directory=${1#[/\\]}
   print -r -- "--${directory//[\/\\:]/-}--"
 }
 
 # Print the name you gave the session in file $1 with /name, which is the last
 # one. Prints nothing when it has none, or when the name was cleared.
-read_session_name() {
+pi_read_session_name() {
   local line=$(grep -E '"type": ?"session_info"' $1 | tail -n 1)
   [[ -n $line ]] || return 0
   print -r -- $line | jq -r '.name // empty' 2>/dev/null
@@ -66,7 +44,7 @@ read_session_name() {
 # Print the first message you typed in the session in file $1. Its content is a
 # string, or a list of blocks of which the text ones are the message. Only the
 # first few candidates are read, so a long session is not.
-read_first_prompt() {
+pi_read_first_prompt() {
   grep -E '"role": ?"user"' $1 | head -n 20 |
     jq -r 'select(.type == "message" and .message.role == "user")
            | .message.content
@@ -78,16 +56,16 @@ read_first_prompt() {
 
 # Print the title of the session in file $1: the name you gave it, else the
 # first message you typed. Prints nothing when it has neither.
-read_session_title() {
-  local title=$(read_session_name $1)
-  [[ -n $title ]] || title=$(read_first_prompt $1)
+pi_read_session_title() {
+  local title=$(pi_read_session_name $1)
+  [[ -n $title ]] || title=$(pi_read_first_prompt $1)
   print -r -- $title
 }
 
 # Print the directory the session in file $1 ran in, from the "cwd" in its
 # header. The folder name alone can't be turned back into a path, because a
 # dash in it may have been a slash, a colon or a dash.
-read_project_directory() {
+pi_read_project_directory() {
   local line dir
   line=$(head -n 1 $1 | grep -o -E '"cwd": ?"[^"]*"')
   dir=${line#*:}
@@ -100,7 +78,7 @@ read_project_directory() {
 # the text of what Pi answered, as "you: ..." and "ai: ..." lines. Whitespace,
 # including newlines, becomes a single space so a message is one line. Each line
 # of the file is parsed alone, so a damaged one costs only itself.
-read_latest_messages() {
+pi_read_latest_messages() {
   jq -rR '
     def flat: gsub("\\s+"; " ");
     def blocks: [.[]? | select(.type == "text") | .text] | join(" ");

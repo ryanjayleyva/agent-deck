@@ -1,13 +1,13 @@
 #!/usr/bin/env zsh
-# Browse an agent's sessions and copy a prompt that points another agent at one.
+# Browse your agents' sessions and copy a prompt that points another agent at one.
 #
-# Usage: session-browser [--agent claude|pi] [PROJECTS_DIRECTORY]
+# Usage: session-browser
 #
-# --agent picks whose sessions to read, Claude Code by default. PROJECTS_DIRECTORY
-# defaults to $CLAUDE_CONFIG_DIR/projects, or to ~/.claude/projects, for Claude
-# Code, and to ~/.pi/agent/sessions for Pi. Every project folder in it is a
-# group, and every session in the folder is a row, newest first. The project for
-# the current directory comes first. A row shows how long ago the session was
+# It lists every agent that has a reader in sessions/, each in a section of its
+# own, in alphabetical order: Claude Code, then Pi. Claude Code's sessions are
+# read from $CLAUDE_CONFIG_DIR/projects, or from ~/.claude/projects, and Pi's from
+# ~/.pi/agent/sessions. Every project folder in it is a group, and every session in the folder is a row, newest first. The project
+# for the current directory comes first in its section. A row shows how long ago the session was
 # last used and its title: the one the agent gave it, or else your first message.
 #
 # Keys:
@@ -30,29 +30,22 @@
 # Titles and previews need jq. Without it, rows show the session id.
 #
 # What is specific to an agent, such as where its sessions are and how to read a
-# title or a preview from one, is in sessions/<agent>.zsh.
+# title or a preview from one, is in sessions/<agent>.zsh. Every reader is
+# sourced, so the names in it start with the agent's name.
 
 zmodload zsh/stat zsh/datetime
 
-agent=claude
-if [[ ${1:-} == --agent ]]; then
-  if (( $# < 2 )); then
-    print -u2 "session-browser: --agent needs a name"
-    exit 1
-  fi
-  agent=$2
-  shift 2
-fi
-# The name is a file name, so only a reader that ships in sessions/ is used.
-if [[ ! $agent =~ ^[a-z]+$ || ! -f ${0:A:h:h}/sessions/$agent.zsh ]]; then
-  print -u2 "session-browser: no reader for agent: $agent"
-  exit 1
-fi
+# The agents to list, in alphabetical order: every reader in sessions/.
+agents=(${0:A:h:h}/sessions/*.zsh(N:t:r))
+multi=$(( ${#agents} > 1 ))
 
-# Where the agent keeps its sessions and how to read them.
-source "${0:A:h:h}/sessions/$agent.zsh"
-
-projects_directory=${1:-$default_projects_directory}
+# Where each agent keeps its sessions and how to read them.
+typeset -A projects_directories
+for name in $agents; do
+  source "${0:A:h:h}/sessions/$name.zsh"
+  default_directory=${name}_default_projects_directory
+  projects_directories[$name]=${(P)default_directory}
+done
 handoff_script=${0:A:h}/handoff
 # read_key and key_hint, which agent-picker uses too.
 source "${0:A:h:h}/lib/tui.zsh"
@@ -115,8 +108,10 @@ session_files=()
 session_ids=()
 session_projects=()
 session_times=()
+session_agents=()
 # One entry per project, in the order the folders were found.
 project_folders=()
+project_agents=()
 project_newest_session=()  # index of the project's newest session
 project_session_counts=()
 project_order=()           # project indexes as listed: the current one first
@@ -133,7 +128,9 @@ message_color=$yellow  # green for what was done, yellow for what went wrong
 have_jq=$(( $+commands[jq] ))
 
 # Rows on screen, top to bottom. A positive entry is a session index and can be
-# selected. A negative entry is the heading of the project with that index.
+# selected. A negative entry is the heading of the project with that index, or,
+# at -section_offset and below, the heading of an agent's section.
+section_offset=1000000
 view=()
 
 # How the screen is shared out. They are set on every draw: the terminal's size
@@ -149,24 +146,69 @@ above=0 below=0     # sessions scrolled out of sight above and below
 # The lines of the preview, one entry per line: see build_preview.
 preview_plain=() preview_colored=()
 
-# Put the project for the current directory first and the rest after it, newest
-# first.
+# Read every session of every agent into the session_* and project_* arrays. A
+# project is a folder of one agent. Each agent's files come newest first.
+load_sessions() {
+  local name directory file folder key project stamp
+
+  for name in $agents; do
+    directory=$projects_directories[$name]
+    [[ -d $directory ]] || continue
+
+    # (N.om): no error when nothing matches, plain files only, newest first.
+    for file in $directory/*/*.jsonl(N.om); do
+      folder=${file:h:t}
+      key=$name/$folder
+      project=${project_for_folder[$key]:-0}
+      if (( project == 0 )); then
+        project_folders+=($folder)
+        project_agents+=($name)
+        project=${#project_folders}
+        project_for_folder[$key]=$project
+        # A project's first file is its newest one.
+        project_newest_session+=($(( ${#session_files} + 1 )))
+        project_session_counts+=(0)
+      fi
+      (( project_session_counts[project]++ ))
+
+      zstat -A stamp +mtime $file
+      ${name}_session_id $file
+      session_files+=($file)
+      session_ids+=($REPLY)
+      session_projects+=($project)
+      session_times+=($stamp[1])
+      session_agents+=($name)
+    done
+  done
+  session_count=${#session_files}
+}
+
+# Put the projects in sections by agent. In each, the project for the current
+# directory comes first and the rest after it, newest first.
 order_projects() {
-  local current=${project_for_folder[$(project_folder_for $PWD)]:-0}
-  local project
+  local name current project
 
   project_order=()
-  (( current )) && project_order+=($current)
-  for project in {1..${#project_folders}}; do
-    (( project == current )) || project_order+=($project)
+  for name in $agents; do
+    current=${project_for_folder[$name/$(${name}_project_folder_for $PWD)]:-0}
+    (( current )) && project_order+=($current)
+    for project in {1..${#project_folders}}; do
+      (( project != current )) && [[ $project_agents[$project] == $name ]] &&
+        project_order+=($project)
+    done
   done
 }
 
-# Rebuild $view: a heading for each project, then its sessions.
+# Rebuild $view: a heading for each agent when there are several, then a heading
+# for each of its projects, then their sessions.
 build_view() {
-  local project session
+  local project session section=""
   view=()
   for project in $project_order; do
+    if (( multi )) && [[ $project_agents[$project] != $section ]]; then
+      section=$project_agents[$project]
+      view+=($(( -section_offset - ${agents[(Ie)$section]} )))
+    fi
     view+=(-$project)
     for session in {1..$session_count}; do
       (( session_projects[session] == project )) && view+=($session)
@@ -243,7 +285,7 @@ format_age() {
   fi
 }
 
-# Set REPLY to the title of a session: the one read_session_title reads from
+# Set REPLY to the title of a session: the one <agent>_read_session_title reads from
 # the file, else the session id. It is read the first time a row is drawn, so
 # opening the browser does not read every transcript. This cannot run in a
 # $(...), or the cache would be lost with the subshell.
@@ -253,7 +295,7 @@ session_title() {
 
   if (( ! ${+title_cache[$session]} )); then
     if (( have_jq )); then
-      title=$(read_session_title $session_files[$session])
+      title=$(${session_agents[$session]}_read_session_title $session_files[$session])
     fi
     # Make it one line, with single spaces.
     title=${title//[[:cntrl:]]/ }
@@ -266,7 +308,7 @@ session_title() {
 }
 
 # Set REPLY to the directory of a project, with $HOME shortened to ~. It is read
-# from the newest session by read_project_directory, else it is the folder
+# from the newest session by <agent>_read_project_directory, else it is the folder
 # name.
 project_label() {
   local project=$1
@@ -274,7 +316,7 @@ project_label() {
   local dir
 
   if (( ! ${+project_label_cache[$project]} )); then
-    dir=$(read_project_directory $newest)
+    dir=$(${project_agents[$project]}_read_project_directory $newest)
     [[ -n $dir ]] || dir=$project_folders[$project]
     dir=${dir//[[:cntrl:]]/ }
     if [[ -n $HOME && ( $dir == $HOME || $dir == $HOME/* ) ]]; then
@@ -353,14 +395,25 @@ draw_session_row() {
   fi
 }
 
+# Draw the heading of an agent's section, which is entry $1 of the view.
+draw_section_row() {
+  local title=${agents[$(( -($1) - section_offset ))]}_browser_title
+  local pad edge="${border}│${reset}"
+
+  fit_width "${(P)title}" $(( box_inner - 2 ))
+  title=$REPLY
+  pad=$(( box_inner - 2 - ${(m)#title} ))
+  printf '%s %s%*s %s\n' "$edge" "${bold}${accent}${title}${reset}" $pad '' "$edge"
+}
+
 # Read the latest messages of session $1 into $preview_cache, as the "you: ..."
-# and "ai: ..." lines that read_latest_messages prints.
+# and "ai: ..." lines that <agent>_read_latest_messages prints.
 load_preview_messages() {
   local session=$1
   (( ${+preview_cache[$session]} )) && return
 
-  preview_cache[$session]=$(read_latest_messages $session_files[$session] \
-    $preview_messages)
+  preview_cache[$session]=$(${session_agents[$session]}_read_latest_messages \
+    $session_files[$session] $preview_messages)
 }
 
 # Add a line of plain text to the preview, such as why there is nothing to show.
@@ -513,6 +566,7 @@ plan_list_window() {
   local pos
 
   (( top_pos > 1 && view[top_pos - 1] < 0 )) && (( top_pos-- ))
+  (( top_pos > 1 && view[top_pos - 1] <= -section_offset )) && (( top_pos-- ))
   (( top_pos < first_visible )) && first_visible=$top_pos
   (( selected_pos >= first_visible + visible_rows )) &&
     first_visible=$(( selected_pos - visible_rows + 1 ))
@@ -521,10 +575,10 @@ plan_list_window() {
   (( first_visible < 1 )) && first_visible=1
 
   last_visible=$(( first_visible + visible_rows - 1 ))
-  # Don't end the list on a project heading whose sessions are cut off.
-  if (( last_visible > first_visible && view[last_visible] < 0 )); then
+  # Don't end the list on a heading whose sessions are cut off.
+  while (( last_visible > first_visible && view[last_visible] < 0 )); do
     (( last_visible-- ))
-  fi
+  done
 
   above=0 below=0
   for (( pos = 1; pos < first_visible; pos++ )); do
@@ -539,7 +593,12 @@ plan_list_window() {
 draw_title() {
   local subtitle="Copy a prompt that points an agent at one"
 
-  print -r -- "${accent}▌${reset}${bold}${browser_title}${reset}"
+  local title=Sessions
+  if (( ! multi )); then
+    title=${agents[1]}_browser_title
+    title=${(P)title}
+  fi
+  print -r -- "${accent}▌${reset}${bold}${title}${reset}"
   if (( show_subtitle )); then
     fit_width "$subtitle" $(( terminal_columns - 1 ))
     print -r -- "${dim}${REPLY}${reset}"
@@ -557,6 +616,18 @@ draw_list() {
 
   for (( pos = first_visible; pos <= last_visible; pos++ )); do
     entry=$view[pos]
+
+    if (( entry <= -section_offset )); then
+      # A rule between sections, or the top of the box.
+      if (( top_done )); then
+        box_rule ├ ┤
+      else
+        box_rule ╭ ╮ "" "$up_note"
+        top_done=1
+      fi
+      draw_section_row $entry
+      continue
+    fi
 
     if (( entry < 0 )); then
       project=$(( -entry ))
@@ -695,14 +766,19 @@ handle_key() {
   esac
 }
 
-if [[ ! -d $projects_directory ]]; then
-  print -u2 "session-browser: no such folder: $projects_directory"
+if (( ! multi )) && [[ ! -d $projects_directories[$agents[1]] ]]; then
+  print -u2 "session-browser: no such folder: $projects_directories[$agents[1]]"
   exit 1
 fi
 
 load_sessions
 if (( session_count == 0 )); then
-  print -r -- "No $agent_name sessions in $projects_directory"
+  if (( multi )); then
+    print -r -- "No sessions found"
+  else
+    agent_name=${agents[1]}_agent_name
+    print -r -- "No ${(P)agent_name} sessions in $projects_directories[$agents[1]]"
+  fi
   print
   print -rn -- "${dim}Press any key to close${reset}"
   read -rsk1
