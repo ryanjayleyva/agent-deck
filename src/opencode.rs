@@ -1,0 +1,89 @@
+//! `agent-deck export`: write an OpenCode session as a `.jsonl` transcript.
+//!
+//! OpenCode keeps sessions in a SQLite database. The database is read through
+//! the `sqlite3` command line tool (read-only) and never written.
+
+use std::ffi::OsStr;
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::env::Env;
+use crate::error::{Error, Result};
+
+/// Usage text, the header comment of the shell script (no trailing newline).
+pub const EXPORT_USAGE: &str = r#"Write an OpenCode session as a .jsonl transcript and print its path, so
+bin/handoff and session-browser can point another agent at it. OpenCode keeps
+sessions in a SQLite database, not in files an agent can be told to read.
+
+Usage: opencode-export SESSION-ID
+       opencode-export --directory DIRECTORY
+
+--directory picks the most recently updated top-level session (not a
+subagent's) that was started in DIRECTORY.
+
+The transcript goes to ${XDG_CACHE_HOME:-$HOME/.cache}/agent-deck/opencode/<id>.jsonl
+and is rewritten on every call. The first line describes the session:
+  {"type":"session","id":...,"directory":...,"title":...}
+then each user or assistant message that has text, oldest first:
+  {"type":"message","role":"user"|"assistant","text":"..."}
+An assistant message's text is its text parts in order. Reasoning and tool
+parts are left out.
+
+The database is ${OPENCODE_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db}.
+It is opened read-only and never written. Needs sqlite3.
+
+The transcript can contain anything that was shown in the session, such as
+tokens, so the folder is private to you (mode 700) and the file too (600).
+
+Exit statuses:
+  1  missing database or sqlite3, no such session, or bad arguments"#;
+
+/// Fail with `opencode-export: <msg>`.
+fn fail<T>(msg: &str) -> Result<T> {
+    Err(Error::Failed(format!("opencode-export: {msg}")))
+}
+
+/// Path of the OpenCode database.
+pub fn database_path(env: &Env) -> PathBuf {
+    if let Some(db) = env.get("OPENCODE_DB") {
+        return PathBuf::from(db);
+    }
+    let base = match env.get("XDG_DATA_HOME") {
+        Some(dir) => PathBuf::from(dir),
+        None => Path::new(env.get("HOME").unwrap_or_default()).join(".local/share"),
+    };
+    base.join("opencode/opencode.db")
+}
+
+/// Folder the transcripts are written to.
+pub fn cache_dir(env: &Env) -> PathBuf {
+    let base = match env.get("XDG_CACHE_HOME") {
+        Some(dir) => PathBuf::from(dir),
+        None => Path::new(env.get("HOME").unwrap_or_default()).join(".cache"),
+    };
+    base.join("agent-deck/opencode")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn paths_follow_the_environment() {
+        let env = Env::from_pairs([("HOME", "/h"), ("XDG_CACHE_HOME", "")]);
+        assert_eq!(cache_dir(&env), Path::new("/h/.cache/agent-deck/opencode"));
+        assert_eq!(
+            database_path(&env),
+            Path::new("/h/.local/share/opencode/opencode.db")
+        );
+        let env = Env::from_pairs([("OPENCODE_DB", "/x.db"), ("XDG_CACHE_HOME", "/c")]);
+        assert_eq!(database_path(&env), Path::new("/x.db"));
+        assert_eq!(cache_dir(&env), Path::new("/c/agent-deck/opencode"));
+    }
+}
