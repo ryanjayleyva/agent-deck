@@ -205,3 +205,147 @@ fn pi_reader_matches_the_shell_launcher() {
     );
     compare(&root, h, Agent::Pi, "pi");
 }
+
+/// A small OpenCode database. Left out on purpose: a session without a directory (the shell
+/// drops the empty word and shifts the columns) and a number as text (jq stops on it).
+const OPENCODE_SQL: &str = r#"
+create table session_v2 (id text primary key, parent_id text, directory text,
+  title text, time_updated integer);
+create table session_message (id text primary key, session_id text, type text,
+  seq integer, data text);
+create table session_part (message_id text, session_id text, ordinal integer,
+  type text, data text);
+insert into session_v2 values
+  ('ses_old', null, '/work/it''s', 'Old', 1000999),
+  ('ses_new', null, '/work/a b', 'New', 2000000),
+  ('ses_sub', 'ses_new', '/work/a b', 'Subagent', 3000000),
+  ('ses-dash_9', null, '/work/dash', null, 100000),
+  ('ses_utf', null, '/w/caf' || char(233) || ' ' || char(128512), 'T' || char(233) || 'st', 7600000),
+  ('ses_empty', null, '/work/empty', 'No messages', 7200000);
+insert into session_message values
+  ('m1', 'ses_new', 'user', 1, '{"text":"fix   the\nbug"}'),
+  ('m2', 'ses_new', 'assistant', 2, '{}'),
+  ('m3', 'ses_new', 'idle', 3, '{}'),
+  ('m4', 'ses_new', 'user', 4, '{"text":"   "}'),
+  ('m5', 'ses_new', 'assistant', 5, '{}'),
+  ('m6', 'ses_new', 'user', 6, '{"text":"last \"one\" \u2028 here"}'),
+  ('m7', 'ses_new', 'user', 7, '{"text":null}'),
+  ('s1', 'ses_sub', 'user', 1, '{"text":"subagent work"}'),
+  ('o1', 'ses_old', 'user', 1, '{"text":"old session"}'),
+  ('d1', 'ses-dash_9', 'user', 1, '{"text":"dash id caf' || char(233) || '"}');
+insert into session_part values
+  ('m2', 'ses_new', 2, 'text', '{"text":"world"}'),
+  ('m2', 'ses_new', 0, 'reasoning', '{"text":"thinking"}'),
+  ('m2', 'ses_new', 1, 'text', '{"text":"hello "}'),
+  ('m2', 'ses_new', 3, 'tool', '{"text":"tool output"}'),
+  ('m5', 'ses_new', 0, 'tool', '{"text":"only a tool"}');
+"#;
+
+#[test]
+fn opencode_reader_matches_the_shell_launcher() {
+    let Some(root) = shell_root() else { return };
+    let tmp = tempfile::tempdir().expect("tmp");
+    let h = tmp.path();
+    let db = h.join("opencode.db");
+    let mut child = Command::new("sqlite3")
+        .arg(&db)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("sqlite3 runs");
+    std::io::Write::write_all(
+        &mut child.stdin.take().expect("stdin"),
+        OPENCODE_SQL.as_bytes(),
+    )
+    .expect("write sql");
+    assert!(child.wait().expect("wait").success());
+
+    let path = "/opt/homebrew/bin:/usr/bin:/bin";
+    let env = Env::from_pairs([
+        ("HOME", h.as_os_str().to_owned()),
+        ("OPENCODE_DB", db.as_os_str().to_owned()),
+        ("PATH", path.into()),
+    ]);
+    let run = |body: &str| -> String {
+        let script = format!(
+            "add_session() {{ print -r -- \"$@\" }}; source {}/sessions/opencode.zsh; {body}",
+            root.display()
+        );
+        let out = Command::new("zsh")
+            .args(["-c", &script])
+            .env_clear()
+            .env("HOME", h)
+            .env("OPENCODE_DB", &db)
+            .env("PATH", path)
+            .env("LC_ALL", "en_US.UTF-8")
+            .output()
+            .expect("zsh runs");
+        String::from_utf8(out.stdout).expect("utf-8")
+    };
+
+    // Unlike the other readers, this one prints nothing at all when there is no value.
+    let line = |text: &str| {
+        if text.is_empty() {
+            String::new()
+        } else {
+            format!("{text}\n")
+        }
+    };
+    let listed = sessions::list(Agent::OpenCode, &env);
+    let got: String = listed
+        .iter()
+        .map(|s| {
+            let secs = s
+                .modified
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .expect("epoch");
+            format!(
+                "opencode {} {} {} {}\n",
+                s.project,
+                s.id,
+                s.id,
+                secs.as_secs()
+            )
+        })
+        .collect();
+    assert_eq!(got, run("opencode_load_sessions"), "list");
+    assert_eq!(listed.len(), 5, "the subagent session is not listed");
+
+    let mut seen = (false, false, false);
+    for s in &listed {
+        let id = &s.id;
+        let title = run(&format!("opencode_read_session_title '{id}'"));
+        assert_eq!(
+            line(&sessions::opencode::title(&env, id)),
+            title,
+            "title {id}"
+        );
+        seen.0 |= !title.trim().is_empty();
+        let dir = run(&format!("opencode_read_project_directory '{id}'"));
+        assert_eq!(
+            line(&sessions::opencode::project_directory(&env, id)),
+            dir,
+            "dir {id}"
+        );
+        seen.1 |= !dir.trim().is_empty();
+        for n in [1, 3, 50] {
+            let want = run(&format!("opencode_read_latest_messages '{id}' {n}"));
+            let got: String = sessions::opencode::latest_messages(&env, id, n)
+                .iter()
+                .map(|m| format!("{m}\n"))
+                .collect();
+            assert_eq!(got, want, "messages({n}) {id}");
+            seen.2 |= !want.is_empty();
+        }
+    }
+    assert_eq!(seen, (true, true, true), "fixtures exercise every reader");
+
+    // Not a plain id: nothing is read, and nothing reaches the SQL.
+    assert!(sessions::opencode::latest_messages(&env, "x' or 1=1 --", 3).is_empty());
+    assert_eq!(sessions::opencode::title(&env, "x'"), "");
+    // No database: no sessions.
+    let none = Env::from_pairs([
+        ("OPENCODE_DB", h.join("missing.db").into_os_string()),
+        ("PATH", path.into()),
+    ]);
+    assert!(sessions::list(Agent::OpenCode, &none).is_empty());
+}
