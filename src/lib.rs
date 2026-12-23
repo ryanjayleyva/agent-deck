@@ -8,6 +8,7 @@ pub mod handoff;
 pub mod naming;
 pub mod opencode;
 pub mod sessions;
+pub mod text;
 
 pub use env::Env;
 pub use error::{Error, Result};
