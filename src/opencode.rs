@@ -94,7 +94,7 @@ fn sql_quote(text: &str) -> String {
 }
 
 /// Whether `id` is safe for SQL and a file name: `^[A-Za-z0-9_-]+$`.
-fn is_session_id(id: &str) -> bool {
+pub(crate) fn is_session_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .bytes()
@@ -102,7 +102,7 @@ fn is_session_id(id: &str) -> bool {
 }
 
 /// Run `sql` read-only against the OpenCode database and return its rows.
-fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
+pub(crate) fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
     let Some(sqlite3) = env.find_executable("sqlite3") else {
         return fail("sqlite3 is not installed");
     };
