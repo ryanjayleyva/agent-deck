@@ -77,6 +77,34 @@ pub fn list(agent: Agent, env: &Env) -> Vec<Session> {
     found
 }
 
+/// The session's title: the one the agent gave it, else your first message.
+/// Empty when it has neither.
+pub fn title(agent: Agent, path: &Path) -> String {
+    match agent {
+        Agent::Claude => claude::title(path),
+        Agent::Pi => pi::title(path),
+        Agent::OpenCode => String::new(),
+    }
+}
+
+/// The directory the session ran in, as written in the file. Empty when unknown.
+pub fn project_directory(agent: Agent, path: &Path) -> String {
+    match agent {
+        Agent::Claude => claude::project_directory(path),
+        Agent::Pi => pi::project_directory(path),
+        Agent::OpenCode => String::new(),
+    }
+}
+
+/// The last `count` messages as `you: ...` and `ai: ...` lines.
+pub fn latest_messages(agent: Agent, path: &Path, count: usize) -> Vec<String> {
+    match agent {
+        Agent::Claude => claude::latest_messages(path, count),
+        Agent::Pi => pi::latest_messages(path, count),
+        Agent::OpenCode => Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
