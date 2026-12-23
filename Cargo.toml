@@ -23,4 +23,5 @@ panic = "deny"
 unwrap_used = "deny"
 
 [dev-dependencies]
+portable-pty = "0.9.0"
 tempfile = "3.27.0"
