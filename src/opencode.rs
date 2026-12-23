@@ -43,6 +43,25 @@ tokens, so the folder is private to you (mode 700) and the file too (600).
 Exit statuses:
   1  missing database or sqlite3, no such session, or bad arguments"#;
 
+/// First line of a transcript.
+#[derive(Serialize)]
+struct SessionLine<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    id: &'a str,
+    directory: Option<&'a str>,
+    title: Option<&'a str>,
+}
+
+/// One message line of a transcript.
+#[derive(Serialize)]
+struct MessageLine<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    role: &'a str,
+    text: &'a str,
+}
+
 /// Fail with `opencode-export: <msg>`.
 fn fail<T>(msg: &str) -> Result<T> {
     Err(Error::Failed(format!("opencode-export: {msg}")))
@@ -148,6 +167,66 @@ fn check_ready(env: &Env) -> Result<()> {
     Ok(())
 }
 
+/// One compact JSON line. Like `jq -c`, DEL is written as an escape.
+fn json_line(value: &impl Serialize) -> Result<String> {
+    let line = serde_json::to_string(value).map_err(|e| Error::Failed(e.to_string()))?;
+    Ok(line.replace('\x7f', "\\u007f"))
+}
+
+/// The transcript text: session line, then the messages that have text.
+fn transcript(session: &Value, messages: &[Value]) -> Result<String> {
+    let id = session
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let text_of = |key: &str| session.get(key).and_then(Value::as_str);
+    let mut out = json_line(&SessionLine {
+        kind: "session",
+        id,
+        directory: text_of("directory"),
+        title: text_of("title"),
+    })?;
+    out.push('\n');
+    for row in messages {
+        let role = row.get("role").and_then(Value::as_str);
+        let text = row.get("text").and_then(Value::as_str);
+        // A damaged row or an empty text is skipped.
+        if let (Some(role), Some(text)) = (role, text.filter(|t| !t.is_empty())) {
+            out.push_str(&json_line(&MessageLine {
+                kind: "message",
+                role,
+                text,
+            })?);
+            out.push('\n');
+        }
+    }
+    Ok(out)
+}
+
+/// Create the private cache folder (mode 700, whatever the umask) and
+/// return its real path.
+fn private_dir(dir: &Path) -> Result<PathBuf> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    Ok(std::fs::canonicalize(dir)?)
+}
+
+/// Write `content` to `file`, replacing it, with mode 600.
+fn write_private(file: &Path, content: &str) -> Result<()> {
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(file)?;
+    f.write_all(content.as_bytes())?;
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +246,22 @@ mod tests {
     }
 
     #[test]
+    fn transcript_keeps_key_order_nulls_and_drops_empty() {
+        let session = json!({"id": "s", "directory": null, "title": "T\u{7f}"});
+        let rows = [
+            json!({"role": "user", "text": "hi \"x\""}),
+            json!({"role": "assistant", "text": null}),
+            json!({"role": "assistant", "text": ""}),
+            json!({"role": 3, "text": "bad"}),
+        ];
+        assert_eq!(
+            transcript(&session, &rows).unwrap(),
+            "{\"type\":\"session\",\"id\":\"s\",\"directory\":null,\"title\":\"T\\u007f\"}\n\
+             {\"type\":\"message\",\"role\":\"user\",\"text\":\"hi \\\"x\\\"\"}\n"
+        );
+    }
+
+    #[test]
     fn paths_follow_the_environment() {
         let env = Env::from_pairs([("HOME", "/h"), ("XDG_CACHE_HOME", "")]);
         assert_eq!(cache_dir(&env), Path::new("/h/.cache/agent-deck/opencode"));
@@ -177,6 +272,20 @@ mod tests {
         let env = Env::from_pairs([("OPENCODE_DB", "/x.db"), ("XDG_CACHE_HOME", "/c")]);
         assert_eq!(database_path(&env), Path::new("/x.db"));
         assert_eq!(cache_dir(&env), Path::new("/c/agent-deck/opencode"));
+    }
+
+    #[test]
+    fn files_are_private_and_rewritten() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = private_dir(&tmp.path().join("a/b")).unwrap();
+        let mode = |p: &Path| p.metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        let file = dir.join("x.jsonl");
+        std::fs::write(&file, "long old content").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_private(&file, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(mode(&file), 0o600);
     }
 
     #[test]
