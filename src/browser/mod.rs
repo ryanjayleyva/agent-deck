@@ -1,7 +1,9 @@
 //! The session browser's model: which rows are listed and how they scroll. No
 //! terminal code lives here.
 
+mod layout;
 
+pub use layout::{Layout, plan_layout};
 
 use crate::handoff::Agent;
 
