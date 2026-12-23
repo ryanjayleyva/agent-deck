@@ -88,10 +88,14 @@ pub fn cache_dir(env: &Env) -> PathBuf {
     base.join("agent-deck/opencode")
 }
 
-/// `sqlite3` as found on `PATH`.
+/// `sqlite3` as found on `PATH`. With no `PATH` at all it looks in the usual system
+/// folders, as bash does. Empty entries are not searched.
 fn find_sqlite3(env: &Env) -> Option<PathBuf> {
-    let path = env.get("PATH")?;
+    let path = env
+        .get("PATH")
+        .unwrap_or(OsStr::new("/usr/local/bin:/usr/bin:/bin"));
     std::env::split_paths(path)
+        .filter(|d| !d.as_os_str().is_empty())
         .map(|d| d.join("sqlite3"))
         .find(|p| {
             p.metadata()
@@ -367,6 +371,14 @@ mod tests {
         write_private(&file, "new").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
         assert_eq!(mode(&file), 0o600);
+    }
+
+    #[test]
+    fn sqlite3_is_found_in_system_folders_without_a_path() {
+        assert!(find_sqlite3(&Env::default()).is_some());
+        // A PATH that is set is trusted: no sqlite3 there means none.
+        let short = Env::from_pairs([("PATH", "/nonexistent:")]);
+        assert_eq!(find_sqlite3(&short), None);
     }
 
     #[test]
