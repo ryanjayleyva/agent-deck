@@ -69,10 +69,102 @@ pub fn cache_dir(env: &Env) -> PathBuf {
     base.join("agent-deck/opencode")
 }
 
+/// `sqlite3` as found on `PATH`.
+fn find_sqlite3(env: &Env) -> Option<PathBuf> {
+    let path = env.get("PATH")?;
+    std::env::split_paths(path)
+        .map(|d| d.join("sqlite3"))
+        .find(|p| {
+            p.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+}
+
+/// A SQL string literal: quotes doubled.
+fn sql_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+/// Whether `id` is safe for SQL and a file name: `^[A-Za-z0-9_-]+$`.
+fn is_session_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Run `sql` read-only against the OpenCode database and return its rows.
+fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
+    let Some(sqlite3) = find_sqlite3(env) else {
+        return fail("sqlite3 is not installed");
+    };
+    // A relative path starting with "-" would be read as an option.
+    let mut database = database_path(env);
+    if database.starts_with("-") {
+        database = Path::new(".").join(database);
+    }
+    let out = Command::new(sqlite3)
+        .args([OsStr::new("-readonly"), OsStr::new("-json")])
+        .arg(database)
+        .arg(sql)
+        .stdin(Stdio::null())
+        .output()?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let reason = stderr.trim_end();
+        return if reason.is_empty() {
+            fail("sqlite3 failed")
+        } else {
+            Err(Error::Failed(reason.to_string()))
+        };
+    }
+    // No rows is no output at all, not "[]".
+    if out.stdout.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Vec::new());
+    }
+    // sqlite3 writes a lone surrogate escape as invalid UTF-8, which jq turns into
+    // U+FFFD, so decode lossily. shortcut: jq makes one U+FFFD per bad sequence and
+    // this makes one per bad byte, so the replacement can be longer; upgrade if it matters.
+    match serde_json::from_str(&String::from_utf8_lossy(&out.stdout)) {
+        Ok(Value::Array(rows)) => Ok(rows),
+        _ => fail("unreadable answer from sqlite3"),
+    }
+}
+
+/// Check that sqlite3 and the database are there.
+fn check_ready(env: &Env) -> Result<()> {
+    if find_sqlite3(env).is_none() {
+        return fail("sqlite3 is not installed");
+    }
+    // Without HOME the default paths would land in the current directory.
+    let data_needs_home = env.get("OPENCODE_DB").is_none() && env.get("XDG_DATA_HOME").is_none();
+    if (data_needs_home || env.get("XDG_CACHE_HOME").is_none()) && env.get("HOME").is_none() {
+        return fail("HOME is not set");
+    }
+    let db = database_path(env);
+    if !db.is_file() {
+        return fail(&format!("no OpenCode database at {}", db.display()));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn quotes_are_doubled() {
+        assert_eq!(sql_quote("it's"), "'it''s'");
+    }
+
+    #[test]
+    fn session_ids_are_plain() {
+        assert!(is_session_id("ses_A-1"));
+        for bad in ["", "a b", "a/b", "a'b", "a\n"] {
+            assert!(!is_session_id(bad), "{bad:?}");
+        }
+    }
 
     #[test]
     fn paths_follow_the_environment() {
@@ -85,5 +177,12 @@ mod tests {
         let env = Env::from_pairs([("OPENCODE_DB", "/x.db"), ("XDG_CACHE_HOME", "/c")]);
         assert_eq!(database_path(&env), Path::new("/x.db"));
         assert_eq!(cache_dir(&env), Path::new("/c/agent-deck/opencode"));
+    }
+
+    #[test]
+    fn missing_home_is_reported() {
+        let env = Env::from_pairs([("PATH", "/usr/bin:/bin")]);
+        let err = check_ready(&env).unwrap_err().to_string();
+        assert_eq!(err, "opencode-export: HOME is not set");
     }
 }
