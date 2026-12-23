@@ -14,7 +14,6 @@ use agent_deck::naming::{claude_folder_name, pi_folder_name};
 use tempfile::TempDir;
 
 const BASE: u64 = 1_700_000_000;
-const OPENCODE_MSG: &str = "handoff: OpenCode is not supported yet\n";
 const USAGE_HEAD: &str = "Print a prompt that points a new agent";
 
 struct Fx {
@@ -90,6 +89,8 @@ struct Spec {
     env: Vec<(&'static str, String)>,
     tools: Vec<&'static str>,
     clip_fails: bool,
+    /// Real sqlite3, jq and friends after the fake tools, plus the OpenCode fixture variables.
+    opencode: bool,
 }
 
 impl Spec {
@@ -101,7 +102,12 @@ impl Spec {
             env: vec![],
             tools: vec!["pbcopy"],
             clip_fails: false,
+            opencode: false,
         }
+    }
+    fn opencode(mut self) -> Spec {
+        self.opencode = true;
+        self
     }
     fn cwd(mut self, p: &Path) -> Spec {
         self.cwd = Some(p.to_path_buf());
@@ -167,6 +173,11 @@ fn run(fx: &Fx, spec: &Spec, rust: bool) -> Out {
         c.arg(&fx.shell);
         c
     };
+    let path = if spec.opencode {
+        format!("{}:/opt/homebrew/bin:/usr/bin:/bin", bin.display())
+    } else {
+        bin.display().to_string()
+    };
     let pwd = spec
         .pwd
         .clone()
@@ -176,19 +187,31 @@ fn run(fx: &Fx, spec: &Spec, rust: bool) -> Out {
         .env_clear()
         .env("HOME", &fx.home)
         .env("PWD", pwd)
-        .env("PATH", &bin)
+        .env("PATH", path)
         // The shell's folder rules count characters only in a UTF-8 locale.
         .env("LC_ALL", "en_US.UTF-8")
         .env("CLIP_FILE", &clip);
     if spec.clip_fails {
         cmd.env("CLIP_FAIL", "1");
     }
+    if spec.opencode {
+        cmd.env("OPENCODE_DB", fx.root.join("opencode.db"))
+            .env("XDG_CACHE_HOME", fx.root.join("xcache"));
+    }
     for (k, v) in &spec.env {
         cmd.env(k, v);
     }
     let out = cmd.output().unwrap();
     let root = fx.root.to_str().unwrap();
-    let norm = |s: &[u8]| String::from_utf8_lossy(s).replace(root, "<T>");
+    let norm = |s: &[u8]| {
+        let s = String::from_utf8_lossy(s).replace(root, "<T>");
+        // The decided difference: the Rust cache folder is named agent-deck.
+        if rust {
+            s
+        } else {
+            s.replace("/rex-agent-launcher/opencode/", "/agent-deck/opencode/")
+        }
+    };
     Out {
         stdout: norm(&out.stdout),
         stderr: norm(&out.stderr),
@@ -552,20 +575,185 @@ fn opencode_accepts_a_jsonl_file() {
     );
 }
 
+/// A database shaped like OpenCode's, with sessions in `<root>/work/proj` and `<root>/real`.
+fn opencode_db(fx: &Fx) {
+    let r = fx.root.to_str().unwrap().replace('\'', "''");
+    let sql = format!(
+        "create table session_v2 (id text primary key, parent_id text, directory text, title text, time_updated integer);\
+         create table session_message (id text primary key, session_id text, type text, seq integer, data text);\
+         create table session_part (message_id text, session_id text, ordinal integer, type text, data text);\
+         insert into session_v2 values\
+           ('ses_old', null, '{r}/work/proj', 'Old', 1000),\
+           ('ses_new', null, '{r}/work/proj', 'New', 2000),\
+           ('ses_sub', 'ses_new', '{r}/work/proj', 'Sub', 3000),\
+           ('ses_real', null, '{r}/real', 'Real', 4000),\
+           ('ses_it', null, '{r}/it''s here', 'Quote', 5000);\
+         insert into session_message values\
+           ('m1', 'ses_new', 'user', 1, '{{\"text\":\"fix the bug\"}}'),\
+           ('m2', 'ses_new', 'assistant', 2, '{{}}'),\
+           ('m3', 'ses_real', 'user', 1, '{{\"text\":\"real\"}}');\
+         insert into session_part values\
+           ('m2', 'ses_new', 1, 'text', '{{\"text\":\"world\"}}'),\
+           ('m2', 'ses_new', 0, 'text', '{{\"text\":\"hello \"}}');"
+    );
+    let db = fx.root.join("opencode.db");
+    let mut child = Command::new("/usr/bin/sqlite3")
+        .arg(&db)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), sql.as_bytes()).unwrap();
+    assert!(child.wait().unwrap().success());
+}
+
 #[test]
-fn opencode_lookup_is_not_supported_yet() {
+fn opencode_by_id_exports_and_copies() {
     let Some(fx) = fx() else { return };
-    // The shell would run opencode-export here, so only the Rust side is checked.
-    for args in [
-        &["--agent", "opencode", "ses_123"][..],
-        &["--agent", "opencode"][..],
-    ] {
-        let o = run(&fx, &Spec::new(args), true);
-        assert_eq!(o.stdout, "");
-        assert_eq!(o.stderr, OPENCODE_MSG);
-        assert_eq!(o.code, 1);
-        assert_eq!(o.clip, None);
-    }
+    opencode_db(&fx);
+    let o = both(
+        &fx,
+        &Spec::new(&["--agent", "opencode", "ses_new"]).opencode(),
+        0,
+        "Read <T>/xcache/agent-deck/opencode/ses_new.jsonl for context",
+    );
+    assert!(o.stderr.contains("(copied to the clipboard)"));
+    assert_eq!(o.clip.unwrap(), format!("pbcopy:{}", o.stdout.trim_end()));
+}
+
+#[test]
+fn opencode_by_id_failures_keep_the_export_text() {
+    let Some(fx) = fx() else { return };
+    opencode_db(&fx);
+    let spec = |a: &[&str]| Spec::new(a).opencode();
+    both(
+        &fx,
+        &spec(&["--agent", "opencode", "ses_gone"]),
+        1,
+        "opencode-export: no OpenCode session with id ses_gone",
+    );
+    let o = both(
+        &fx,
+        &spec(&["--agent", "opencode", "bad id"]),
+        1,
+        "opencode-export: not a session id: bad id",
+    );
+    assert_eq!(o.clip, None);
+    // A slash is a path, not an id, but OpenCode ids go to the exporter unchanged.
+    both(
+        &fx,
+        &spec(&["--agent", "opencode", "a/b"]),
+        1,
+        "opencode-export: not a session id: a/b",
+    );
+}
+
+#[test]
+fn opencode_with_a_missing_database() {
+    let Some(fx) = fx() else { return };
+    // No fixture database: the exporter says so.
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode", "ses_new"]).opencode(),
+        1,
+        "opencode-export: no OpenCode database at <T>/opencode.db",
+    );
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"]).opencode(),
+        1,
+        "opencode-export: no OpenCode database at <T>/opencode.db",
+    );
+}
+
+#[test]
+fn opencode_by_cwd_picks_the_newest_top_level_session() {
+    let Some(fx) = fx() else { return };
+    opencode_db(&fx);
+    let cwd = fx.dir("work/proj");
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"]).cwd(&cwd).opencode(),
+        0,
+        "<T>/xcache/agent-deck/opencode/ses_new.jsonl",
+    );
+    let quoted = fx.dir("it's here");
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"]).cwd(&quoted).opencode(),
+        0,
+        "ses_it.jsonl",
+    );
+}
+
+#[test]
+fn opencode_by_cwd_without_a_session_reports_the_physical_path() {
+    let Some(fx) = fx() else { return };
+    opencode_db(&fx);
+    let cwd = fx.dir("nothing here");
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"]).cwd(&cwd).opencode(),
+        1,
+        "opencode-export: no OpenCode session found for <T>/nothing here",
+    );
+    // Through a symlink only the second, physical, failure is reported.
+    let link = fx.root.join("nlink");
+    symlink(&cwd, &link).unwrap();
+    let o = both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"])
+            .cwd(&link)
+            .pwd(&link)
+            .opencode(),
+        1,
+        "no OpenCode session found for <T>/nothing here",
+    );
+    assert!(!o.stderr.contains("nlink"));
+}
+
+#[test]
+fn opencode_by_cwd_logical_then_physical_path() {
+    let Some(fx) = fx() else { return };
+    opencode_db(&fx);
+    let real = fx.dir("real");
+    let link = fx.root.join("link");
+    symlink(&real, &link).unwrap();
+    // The session is stored under the physical folder: found by the pwd -P retry.
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"])
+            .cwd(&link)
+            .pwd(&link)
+            .opencode(),
+        0,
+        "ses_real.jsonl",
+    );
+    // A PWD that does not name the real directory falls back to pwd -P.
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"])
+            .cwd(&real)
+            .pwd(&fx.root.join("stale"))
+            .opencode(),
+        0,
+        "ses_real.jsonl",
+    );
+}
+
+#[test]
+fn opencode_ignores_the_claude_session_variable() {
+    let Some(fx) = fx() else { return };
+    opencode_db(&fx);
+    let cwd = fx.dir("work/proj");
+    both(
+        &fx,
+        &Spec::new(&["--agent", "opencode"])
+            .cwd(&cwd)
+            .env("CLAUDE_CODE_SESSION_ID", "ses_old")
+            .opencode(),
+        0,
+        "ses_new.jsonl",
+    );
 }
 
 #[test]
