@@ -92,6 +92,48 @@ fn parse_args(args: &[String]) -> Result<(Agent, Option<&str>)> {
     Ok((agent, rest.first().map(String::as_str)))
 }
 
+/// Folder holding the sessions of `agent`.
+fn projects_dir(agent: Agent, env: &Env) -> PathBuf {
+    let home = Path::new(env.get("HOME").unwrap_or_default());
+    match (agent, env.get("CLAUDE_CONFIG_DIR")) {
+        (Agent::Pi, _) => home.join(".pi/agent/sessions"),
+        (_, Some(dir)) => Path::new(dir).join("projects"),
+        _ => home.join(".claude/projects"),
+    }
+}
+
+/// Entries of `dir` whose names pass `keep`, sorted by name. Dotfiles are
+/// skipped, like a shell glob. A missing folder gives nothing.
+fn sorted_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = read
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            !name.starts_with('.') && keep(&name)
+        })
+        .map(|e| e.path())
+        .collect();
+    paths.sort();
+    paths
+}
+
+/// Transcript of a session id, searched in every project folder.
+/// Pi puts a timestamp and an underscore before the id in the file name.
+fn transcript_for_id(projects: &Path, id: &str) -> Option<PathBuf> {
+    let dirs = sorted_entries(projects, |_| true);
+    let exact = format!("{id}.jsonl");
+    let suffix = format!("_{id}.jsonl");
+    let exact_hits = dirs.iter().map(|d| d.join(&exact));
+    let suffix_hits = dirs
+        .iter()
+        .flat_map(|d| sorted_entries(d, |n| n.ends_with(&suffix)).into_iter());
+    exact_hits.chain(suffix_hits).find(|p| p.is_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +175,16 @@ mod tests {
     fn usage_text_starts_and_ends_like_the_header() {
         assert!(HANDOFF_USAGE.starts_with("Print a prompt that points"));
         assert!(HANDOFF_USAGE.ends_with("bad arguments"));
+    }
+
+    #[test]
+    fn id_lookup_handles_pi_prefix_and_order() {
+        let t = Tmp::new("id");
+        let plain = t.file("p1/abc.jsonl", 0);
+        let pi = t.file("p2/2025_abc.jsonl", 0);
+        assert_eq!(transcript_for_id(&t.0, "abc"), Some(plain.clone()));
+        std::fs::remove_file(&plain).unwrap();
+        assert_eq!(transcript_for_id(&t.0, "abc"), Some(pi));
+        assert_eq!(transcript_for_id(&t.0, "nope"), None);
     }
 }
