@@ -2,6 +2,7 @@
 
 pub mod env;
 pub mod error;
+pub mod naming;
 
 pub use env::Env;
 pub use error::{Error, Result};
