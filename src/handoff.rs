@@ -149,6 +149,74 @@ fn newest_in(project: &Path) -> Option<PathBuf> {
     newest.map(|(_, p)| p)
 }
 
+/// Absolute path of an existing transcript file, symlinks in its folder resolved.
+fn absolute(file: &Path) -> Result<PathBuf> {
+    let dir = match file.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let name = file.file_name().unwrap_or(OsStr::new(""));
+    Ok(std::fs::canonicalize(dir)?.join(name))
+}
+
+/// Working directory as typed: `$PWD`, else the process directory.
+fn logical_cwd(env: &Env) -> PathBuf {
+    env.get("PWD")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default()
+}
+
+/// Folder name of `dir` in `agent`'s sessions folder.
+fn folder_for(agent: Agent, dir: &Path) -> String {
+    let dir = dir.to_string_lossy();
+    match agent {
+        Agent::Pi => pi_folder_name(&dir),
+        _ => claude_folder_name(&dir),
+    }
+}
+
+/// Find the transcript to point the agent at, or say why there is none.
+fn find_transcript(agent: Agent, arg: &str, env: &Env) -> Result<PathBuf> {
+    let projects = projects_dir(agent, env);
+    if agent == Agent::OpenCode && !arg.ends_with(".jsonl") {
+        return failed("handoff: OpenCode is not supported yet".into());
+    }
+    if arg.ends_with(".jsonl") && Path::new(arg).is_file() {
+        return absolute(Path::new(arg));
+    }
+    if !arg.is_empty() {
+        if arg.contains('/') {
+            return failed(format!("handoff: not a session id: {arg}"));
+        }
+        return transcript_for_id(&projects, arg).map_or_else(
+            || {
+                failed(format!(
+                    "handoff: no {} session with id {arg}",
+                    agent.name()
+                ))
+            },
+            Ok,
+        );
+    }
+    let cwd = logical_cwd(env);
+    let physical = std::env::current_dir().and_then(std::fs::canonicalize);
+    let candidates = std::iter::once(cwd.clone()).chain(physical.ok());
+    candidates
+        .filter_map(|d| newest_in(&projects.join(folder_for(agent, &d))))
+        .next()
+        .map_or_else(
+            || {
+                failed(format!(
+                    "handoff: no {} session found for {}",
+                    agent.name(),
+                    cwd.display()
+                ))
+            },
+            Ok,
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
