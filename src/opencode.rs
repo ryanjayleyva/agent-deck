@@ -227,6 +227,79 @@ fn write_private(file: &Path, content: &str) -> Result<()> {
     Ok(())
 }
 
+/// Look the session up and write its transcript.
+fn write_session(env: &Env, id: &str) -> Result<PathBuf> {
+    if !is_session_id(id) {
+        return fail(&format!("not a session id: {id}"));
+    }
+    let quoted = sql_quote(id);
+    let rows = query(
+        env,
+        &format!("select id, directory, title from session_v2 where id = {quoted}"),
+    )?;
+    let Some(session) = rows.first() else {
+        return fail(&format!("no OpenCode session with id {id}"));
+    };
+    // An assistant message has no text of its own, so join its text parts.
+    let messages = query(
+        env,
+        &format!(
+            "select m.type as role,
+  case m.type
+    when 'user' then json_extract(m.data, '$.text')
+    else (select group_concat(json_extract(data, '$.text'), '')
+      from (select data from session_part
+        where message_id = m.id and type = 'text' order by ordinal))
+  end as text
+  from session_message m
+  where m.session_id = {quoted} and m.type in ('user', 'assistant')
+  order by m.seq"
+        ),
+    )?;
+    let content = transcript(session, &messages)?;
+    let dir = private_dir(&cache_dir(env))?;
+    let file = dir.join(format!("{id}.jsonl"));
+    write_private(&file, &content)?;
+    Ok(file)
+}
+
+/// Export the session `id`; returns the path of the transcript.
+pub fn export_session(env: &Env, id: &str) -> Result<PathBuf> {
+    check_ready(env)?;
+    write_session(env, id)
+}
+
+/// Export the newest top-level session started in `directory`.
+pub fn export_directory(env: &Env, directory: &str) -> Result<PathBuf> {
+    check_ready(env)?;
+    let rows = query(
+        env,
+        &format!(
+            "select id from session_v2
+    where parent_id is null and directory = {}
+    order by time_updated desc limit 1",
+            sql_quote(directory)
+        ),
+    )?;
+    let id = rows
+        .first()
+        .and_then(|r| r.get("id"))
+        .and_then(Value::as_str);
+    match id {
+        Some(id) if !id.is_empty() => write_session(env, id),
+        _ => fail(&format!("no OpenCode session found for {directory}")),
+    }
+}
+
+/// Run `agent-deck export`; `args` are the words after the subcommand.
+pub fn export(args: &[String], env: &Env) -> Result<PathBuf> {
+    match args {
+        [flag, dir] if flag == "--directory" => export_directory(env, dir),
+        [id] if !id.starts_with('-') => export_session(env, id),
+        _ => Err(Error::Usage(EXPORT_USAGE.to_string())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,5 +366,23 @@ mod tests {
         let env = Env::from_pairs([("PATH", "/usr/bin:/bin")]);
         let err = check_ready(&env).unwrap_err().to_string();
         assert_eq!(err, "opencode-export: HOME is not set");
+    }
+
+    #[test]
+    fn bad_arguments_give_usage() {
+        for bad in [&[][..], &["-x"], &["--directory"], &["a", "b"]] {
+            let args: Vec<String> = bad.iter().map(|s| (*s).to_string()).collect();
+            assert!(matches!(
+                export(&args, &Env::default()),
+                Err(Error::Usage(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn missing_sqlite3_and_database_are_reported_in_order() {
+        let env = Env::from_pairs([("PATH", "/nonexistent")]);
+        let e = export_session(&env, "x").unwrap_err().to_string();
+        assert_eq!(e, "opencode-export: sqlite3 is not installed");
     }
 }
