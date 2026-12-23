@@ -2,6 +2,7 @@
 
 mod claude;
 mod lines;
+pub mod opencode;
 mod pi;
 
 use std::path::{Path, PathBuf};
@@ -37,13 +38,14 @@ fn session_id(agent: Agent, file: &Path) -> String {
         .collect()
 }
 
-/// The sessions of `agent`, newest first. A missing folder gives none, and so
-/// does OpenCode, which keeps no files.
+/// The sessions of `agent`, newest first. A missing folder gives none. An
+/// OpenCode session has no file: its `path` is empty, and the readers in
+/// [`opencode`] take its id.
 pub fn list(agent: Agent, env: &Env) -> Vec<Session> {
-    let mut found = Vec::new();
     if agent == Agent::OpenCode {
-        return found;
+        return opencode::list(env);
     }
+    let mut found = Vec::new();
     for dir in sorted_entries(&projects_dir(agent, env), |_| true) {
         if !dir.is_dir() {
             continue;
