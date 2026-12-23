@@ -59,7 +59,7 @@ struct MessageLine<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     role: &'a str,
-    text: &'a str,
+    text: &'a Value,
 }
 
 /// Fail with `opencode-export: <msg>`.
@@ -189,9 +189,12 @@ fn transcript(session: &Value, messages: &[Value]) -> Result<String> {
     out.push('\n');
     for row in messages {
         let role = row.get("role").and_then(Value::as_str);
-        let text = row.get("text").and_then(Value::as_str);
-        // A damaged row or an empty text is skipped.
-        if let (Some(role), Some(text)) = (role, text.filter(|t| !t.is_empty())) {
+        // A damaged row, a null or an empty text is skipped; a number is kept, as jq does.
+        let text = row.get("text").filter(|t| match t {
+            Value::String(s) => !s.is_empty(),
+            other => other.is_number(),
+        });
+        if let (Some(role), Some(text)) = (role, text) {
             out.push_str(&json_line(&MessageLine {
                 kind: "message",
                 role,
@@ -326,11 +329,16 @@ mod tests {
             json!({"role": "assistant", "text": null}),
             json!({"role": "assistant", "text": ""}),
             json!({"role": 3, "text": "bad"}),
+            json!({"role": "user", "text": 42}),
+            json!({"role": "user", "text": 0}),
+            json!({"role": "user", "text": true}),
         ];
         assert_eq!(
             transcript(&session, &rows).unwrap(),
             "{\"type\":\"session\",\"id\":\"s\",\"directory\":null,\"title\":\"T\\u007f\"}\n\
-             {\"type\":\"message\",\"role\":\"user\",\"text\":\"hi \\\"x\\\"\"}\n"
+             {\"type\":\"message\",\"role\":\"user\",\"text\":\"hi \\\"x\\\"\"}\n\
+             {\"type\":\"message\",\"role\":\"user\",\"text\":42}\n\
+             {\"type\":\"message\",\"role\":\"user\",\"text\":0}\n"
         );
     }
 
