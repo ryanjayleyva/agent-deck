@@ -1,0 +1,18 @@
+//! The session browser's model: which rows are listed and how they scroll. No
+//! terminal code lives here.
+
+
+
+use crate::handoff::Agent;
+
+/// One row of the list, top to bottom. The numbers index `Browser::projects`
+/// and `Browser::sessions`; only a `Session` can be selected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entry {
+    /// The heading of an agent's section.
+    Section(Agent),
+    /// The heading of a project.
+    Project(usize),
+    /// A session.
+    Session(usize),
+}
