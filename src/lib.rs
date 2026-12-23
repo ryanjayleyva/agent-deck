@@ -5,6 +5,7 @@ pub mod env;
 pub mod error;
 pub mod handoff;
 pub mod naming;
+pub mod sessions;
 
 pub use env::Env;
 pub use error::{Error, Result};
