@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 
 /// Environment variables as seen at startup. An empty value counts as unset.
 #[derive(Debug, Default, Clone)]
@@ -31,6 +33,18 @@ impl Env {
         }
     }
 
+    /// First executable file called `name` on `PATH`. With no `PATH` at all it looks in
+    /// the usual system folders, as bash does. Empty entries are not searched.
+    pub fn find_executable(&self, name: &str) -> Option<PathBuf> {
+        let path = self
+            .get("PATH")
+            .unwrap_or(OsStr::new("/usr/local/bin:/usr/bin:/bin"));
+        std::env::split_paths(path)
+            .filter(|d| !d.as_os_str().is_empty())
+            .map(|d| d.join(name))
+            .find(|p| is_executable(p))
+    }
+
     /// Value of `key`, or `None` when it is unset or empty.
     pub fn get(&self, key: &str) -> Option<&OsStr> {
         self.vars
@@ -38,6 +52,11 @@ impl Env {
             .map(OsString::as_os_str)
             .filter(|v| !v.is_empty())
     }
+}
+
+/// True for a regular file with an execute bit.
+fn is_executable(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(test)]
@@ -59,5 +78,12 @@ mod tests {
     #[test]
     fn get_returns_none_when_missing() {
         assert_eq!(Env::default().get("HOME"), None);
+    }
+
+    #[test]
+    fn find_executable_uses_system_folders_only_without_a_path() {
+        assert!(Env::default().find_executable("sh").is_some());
+        let set = Env::from_pairs([("PATH", "/nonexistent:")]);
+        assert_eq!(set.find_executable("sh"), None);
     }
 }
