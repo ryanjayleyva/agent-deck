@@ -134,6 +134,21 @@ fn transcript_for_id(projects: &Path, id: &str) -> Option<PathBuf> {
     exact_hits.chain(suffix_hits).find(|p| p.is_file())
 }
 
+/// Most recently modified `*.jsonl` in a project folder. Ties keep the first
+/// by name, because the comparison is strictly "newer than".
+fn newest_in(project: &Path) -> Option<PathBuf> {
+    let mut newest: Option<(SystemTime, PathBuf)> = None;
+    for path in sorted_entries(project, |n| n.ends_with(".jsonl")) {
+        let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) else {
+            continue;
+        };
+        if path.is_file() && newest.as_ref().is_none_or(|(t, _)| mtime > *t) {
+            newest = Some((mtime, path));
+        }
+    }
+    newest.map(|(_, p)| p)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +201,17 @@ mod tests {
         std::fs::remove_file(&plain).unwrap();
         assert_eq!(transcript_for_id(&t.0, "abc"), Some(pi));
         assert_eq!(transcript_for_id(&t.0, "nope"), None);
+    }
+
+    #[test]
+    fn newest_is_strict_and_first_wins_ties() {
+        let t = Tmp::new("newest");
+        t.file("p/a.jsonl", 10);
+        let b = t.file("p/b.jsonl", 5);
+        t.file("p/c.jsonl", 5);
+        t.file("p/.hidden.jsonl", 0);
+        t.file("p/d.txt", 0);
+        assert_eq!(newest_in(&t.0.join("p")), Some(b));
+        assert_eq!(newest_in(&t.0.join("missing")), None);
     }
 }
