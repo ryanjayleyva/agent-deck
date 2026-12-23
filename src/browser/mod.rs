@@ -2,8 +2,10 @@
 //! terminal code lives here.
 
 mod layout;
+mod window;
 
 pub use layout::{Layout, plan_layout};
+pub use window::{Window, plan_window};
 
 use crate::handoff::Agent;
 
