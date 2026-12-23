@@ -3,6 +3,7 @@
 
 mod layout;
 mod model;
+mod order;
 mod window;
 
 pub use layout::{Layout, plan_layout};
