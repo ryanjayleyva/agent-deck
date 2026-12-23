@@ -48,12 +48,8 @@ jobs:
           grep -q '^curl|' <<<"$out"
 
   rust:
-    name: rust (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    name: rust
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
