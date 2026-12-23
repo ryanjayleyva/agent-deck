@@ -1,5 +1,6 @@
 //! agent-deck: hand off your work between coding agents.
 
+pub mod clipboard;
 pub mod env;
 pub mod error;
 pub mod naming;
