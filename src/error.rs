@@ -7,6 +7,8 @@ use std::fmt;
 pub enum Error {
     /// Bad command line. The text is shown to the user as is.
     Usage(String),
+    /// A command ran but could not do its job. The text is shown as is.
+    Failed(String),
     /// A filesystem or process call failed.
     Io(std::io::Error),
 }
@@ -17,7 +19,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Usage(msg) => f.write_str(msg),
+            Self::Usage(msg) | Self::Failed(msg) => f.write_str(msg),
             Self::Io(err) => err.fmt(f),
         }
     }
@@ -26,7 +28,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Usage(_) => None,
+            Self::Usage(_) | Self::Failed(_) => None,
             Self::Io(err) => Some(err),
         }
     }
