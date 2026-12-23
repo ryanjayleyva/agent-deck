@@ -9,6 +9,7 @@ pub mod naming;
 pub mod opencode;
 pub mod sessions;
 pub mod text;
+pub mod tui;
 
 pub use env::Env;
 pub use error::{Error, Result};
