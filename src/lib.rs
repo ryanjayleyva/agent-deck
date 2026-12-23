@@ -3,10 +3,12 @@
 pub mod clipboard;
 pub mod env;
 pub mod error;
+pub mod handoff;
 pub mod naming;
 
 pub use env::Env;
 pub use error::{Error, Result};
+pub use handoff::Handoff;
 
 /// Subcommands, in the order they are listed in the usage text.
 pub const SUBCOMMANDS: [&str; 5] = ["pick", "sessions", "handoff", "export", "install"];
