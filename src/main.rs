@@ -1,11 +1,28 @@
+//! The `agent-deck` command line.
+
+use std::io::Write;
 use std::process::ExitCode;
 
-use agent_deck::Env;
+use agent_deck::{Env, clipboard};
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match agent_deck::run(&args, &Env::from_process()) {
-        Ok(()) => ExitCode::SUCCESS,
+    // shortcut: non-UTF-8 arguments are converted lossily, not byte for byte; upgrade
+    // when the library takes OsString.
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let env = Env::from_process();
+    match agent_deck::run(&args, &env) {
+        Ok(handoff) => {
+            if writeln!(std::io::stdout(), "{}", handoff.prompt).is_err() {
+                return ExitCode::FAILURE;
+            }
+            if clipboard::copy(&env, &handoff.prompt) {
+                eprintln!("(copied to the clipboard)");
+            }
+            ExitCode::SUCCESS
+        }
         Err(err) => {
             eprintln!("{err}");
             ExitCode::FAILURE
