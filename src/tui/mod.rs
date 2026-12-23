@@ -3,3 +3,4 @@
 pub mod boxdraw;
 pub mod keys;
 pub mod style;
+pub mod term;
