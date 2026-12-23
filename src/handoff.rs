@@ -217,6 +217,19 @@ fn find_transcript(agent: Agent, arg: &str, env: &Env) -> Result<PathBuf> {
         )
 }
 
+/// The prompt for a transcript path, quoted when the path has whitespace.
+fn prompt_for(transcript: &Path) -> String {
+    let path = transcript.to_string_lossy();
+    // Same set as bash's [[:space:]].
+    let spaced = path.chars().any(|c| c.is_ascii_whitespace() || c == '\x0b');
+    let reference = if spaced {
+        format!("\"{path}\"")
+    } else {
+        path.into_owned()
+    };
+    format!("Read {reference} for context on the previous task.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,5 +294,17 @@ mod tests {
         t.file("p/d.txt", 0);
         assert_eq!(newest_in(&t.0.join("p")), Some(b));
         assert_eq!(newest_in(&t.0.join("missing")), None);
+    }
+
+    #[test]
+    fn prompt_quotes_whitespace_paths() {
+        assert_eq!(
+            prompt_for(Path::new("/a b/c.jsonl")),
+            "Read \"/a b/c.jsonl\" for context on the previous task."
+        );
+        assert_eq!(
+            prompt_for(Path::new("/a/c.jsonl")),
+            "Read /a/c.jsonl for context on the previous task."
+        );
     }
 }
