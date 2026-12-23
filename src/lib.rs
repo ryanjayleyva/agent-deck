@@ -16,10 +16,12 @@ pub const SUBCOMMANDS: [&str; 5] = ["pick", "sessions", "handoff", "export", "in
 /// Usage text printed when the command line is wrong.
 pub const USAGE: &str = "usage: agent-deck <pick|sessions|handoff|export|install> [args]";
 
-/// Run one subcommand. Every subcommand is a stub until its slice lands.
-pub fn run(args: &[String], _env: &Env) -> Result<()> {
+/// Run one subcommand. Only `handoff` is real; the rest are stubs until their
+/// slice lands. The caller prints and copies the returned prompt.
+pub fn run(args: &[String], env: &Env) -> Result<Handoff> {
     match args.first().map(String::as_str) {
-        Some(cmd) if SUBCOMMANDS.contains(&cmd) => Err(Error::Usage(format!(
+        Some("handoff") => handoff::handoff(&args[1..], env),
+        Some(cmd) if SUBCOMMANDS.contains(&cmd) => Err(Error::Failed(format!(
             "agent-deck: {cmd} is not implemented yet"
         ))),
         _ => Err(Error::Usage(USAGE.to_string())),
@@ -48,10 +50,7 @@ mod tests {
 
     #[test]
     fn run_known_command_reports_not_implemented() {
-        let err = run(&args(&["handoff"]), &Env::default()).unwrap_err();
-        assert_eq!(
-            err.to_string(),
-            "agent-deck: handoff is not implemented yet"
-        );
+        let err = run(&args(&["pick"]), &Env::default()).unwrap_err();
+        assert_eq!(err.to_string(), "agent-deck: pick is not implemented yet");
     }
 }

@@ -230,6 +230,24 @@ fn prompt_for(transcript: &Path) -> String {
     format!("Read {reference} for context on the previous task.")
 }
 
+/// Run `agent-deck handoff`; `args` are the words after the subcommand.
+pub fn handoff(args: &[String], env: &Env) -> Result<Handoff> {
+    let (agent, arg) = parse_args(args)?;
+    // The shell tests `-z`, so an empty argument falls back like a missing one.
+    let arg = match arg.filter(|a| !a.is_empty()) {
+        Some(a) => a,
+        None if agent == Agent::Claude => env
+            .get("CLAUDE_CODE_SESSION_ID")
+            .and_then(OsStr::to_str)
+            .unwrap_or(""),
+        None => "",
+    };
+    let transcript = find_transcript(agent, arg, env)?;
+    Ok(Handoff {
+        prompt: prompt_for(&transcript),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,20 +286,51 @@ mod tests {
     }
 
     #[test]
+    fn empty_argument_falls_back_to_the_session_id() {
+        let tmp = Tmp::new("empty-arg");
+        let want = tmp.file("home/.claude/projects/-w/abc.jsonl", 0);
+        let env = Env::from_pairs([
+            ("HOME", tmp.0.join("home").into_os_string()),
+            ("CLAUDE_CODE_SESSION_ID", "abc".into()),
+        ]);
+        let got = handoff(&args(&[""]), &env).unwrap();
+        assert_eq!(
+            got.prompt,
+            format!("Read {} for context on the previous task.", want.display())
+        );
+    }
+
+    #[test]
+    fn bad_arguments_give_usage() {
+        for bad in [
+            &["--agent"][..],
+            &["--agent", "codex"],
+            &["a", "b"],
+            &["-x"],
+            &["--agent", "pi", "a", "b"],
+            &["a", "--agent", "pi"],
+        ] {
+            let err = handoff(&args(bad), &Env::default()).unwrap_err();
+            assert!(matches!(err, Error::Usage(_)), "{bad:?}");
+        }
+    }
+
+    #[test]
     fn usage_text_starts_and_ends_like_the_header() {
         assert!(HANDOFF_USAGE.starts_with("Print a prompt that points"));
         assert!(HANDOFF_USAGE.ends_with("bad arguments"));
     }
 
     #[test]
-    fn id_lookup_handles_pi_prefix_and_order() {
-        let t = Tmp::new("id");
-        let plain = t.file("p1/abc.jsonl", 0);
-        let pi = t.file("p2/2025_abc.jsonl", 0);
-        assert_eq!(transcript_for_id(&t.0, "abc"), Some(plain.clone()));
-        std::fs::remove_file(&plain).unwrap();
-        assert_eq!(transcript_for_id(&t.0, "abc"), Some(pi));
-        assert_eq!(transcript_for_id(&t.0, "nope"), None);
+    fn prompt_quotes_whitespace_paths() {
+        assert_eq!(
+            prompt_for(Path::new("/a b/c.jsonl")),
+            "Read \"/a b/c.jsonl\" for context on the previous task."
+        );
+        assert_eq!(
+            prompt_for(Path::new("/a/c.jsonl")),
+            "Read /a/c.jsonl for context on the previous task."
+        );
     }
 
     #[test]
@@ -297,14 +346,62 @@ mod tests {
     }
 
     #[test]
-    fn prompt_quotes_whitespace_paths() {
+    fn id_lookup_handles_pi_prefix_and_order() {
+        let t = Tmp::new("id");
+        let plain = t.file("p1/abc.jsonl", 0);
+        let pi = t.file("p2/2025_abc.jsonl", 0);
+        assert_eq!(transcript_for_id(&t.0, "abc"), Some(plain.clone()));
+        std::fs::remove_file(&plain).unwrap();
+        assert_eq!(transcript_for_id(&t.0, "abc"), Some(pi));
+        assert_eq!(transcript_for_id(&t.0, "nope"), None);
+    }
+
+    #[test]
+    fn find_by_directory_uses_pwd_and_reports_misses() {
+        let t = Tmp::new("cwd");
+        let home = t.0.join("home");
+        let want = t.file("home/.claude/projects/-work-app/s.jsonl", 0);
+        let env = Env::from_pairs([("HOME", home.as_os_str()), ("PWD", OsStr::new("/work/app"))]);
+        let got = handoff(&[], &env).unwrap();
         assert_eq!(
-            prompt_for(Path::new("/a b/c.jsonl")),
-            "Read \"/a b/c.jsonl\" for context on the previous task."
+            got,
+            Handoff {
+                prompt: prompt_for(&want)
+            }
+        );
+        let env = Env::from_pairs([("HOME", home.as_os_str()), ("PWD", OsStr::new("/x"))]);
+        let err = handoff(&[], &env).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "handoff: no Claude Code session found for /x"
+        );
+    }
+
+    #[test]
+    fn id_errors_and_opencode() {
+        let env = Env::from_pairs([("HOME", "/nonexistent")]);
+        let e = |a: &[&str]| handoff(&args(a), &env).unwrap_err().to_string();
+        assert_eq!(e(&["a/b"]), "handoff: not a session id: a/b");
+        assert_eq!(e(&["zz"]), "handoff: no Claude Code session with id zz");
+        assert_eq!(
+            e(&["--agent", "pi", "zz"]),
+            "handoff: no Pi session with id zz"
         );
         assert_eq!(
-            prompt_for(Path::new("/a/c.jsonl")),
-            "Read /a/c.jsonl for context on the previous task."
+            e(&["--agent", "opencode", "zz"]),
+            "handoff: OpenCode is not supported yet"
         );
+    }
+
+    #[test]
+    fn jsonl_file_argument_is_made_absolute() {
+        let t = Tmp::new("file");
+        let f = t.file("x.jsonl", 0);
+        let got = handoff(
+            &args(&["--agent", "opencode", f.to_str().unwrap()]),
+            &Env::default(),
+        );
+        let canon = std::fs::canonicalize(&f).unwrap();
+        assert_eq!(got.unwrap().prompt, prompt_for(&canon));
     }
 }
