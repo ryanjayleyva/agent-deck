@@ -45,7 +45,7 @@ pub struct Handoff {
 
 /// Whose sessions an id or the current directory is looked up in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Agent {
+pub enum Agent {
     Claude,
     OpenCode,
     Pi,
@@ -93,7 +93,7 @@ fn parse_args(args: &[String]) -> Result<(Agent, Option<&str>)> {
 }
 
 /// Folder holding the sessions of `agent`.
-fn projects_dir(agent: Agent, env: &Env) -> PathBuf {
+pub(crate) fn projects_dir(agent: Agent, env: &Env) -> PathBuf {
     let home = Path::new(env.get("HOME").unwrap_or_default());
     match (agent, env.get("CLAUDE_CONFIG_DIR")) {
         (Agent::Pi, _) => home.join(".pi/agent/sessions"),
@@ -104,7 +104,7 @@ fn projects_dir(agent: Agent, env: &Env) -> PathBuf {
 
 /// Entries of `dir` whose names pass `keep`, sorted by name. Dotfiles are
 /// skipped, like a shell glob. A missing folder gives nothing.
-fn sorted_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+pub(crate) fn sorted_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
     let Ok(read) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
