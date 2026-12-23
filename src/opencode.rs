@@ -88,21 +88,6 @@ pub fn cache_dir(env: &Env) -> PathBuf {
     base.join("agent-deck/opencode")
 }
 
-/// `sqlite3` as found on `PATH`. With no `PATH` at all it looks in the usual system
-/// folders, as bash does. Empty entries are not searched.
-fn find_sqlite3(env: &Env) -> Option<PathBuf> {
-    let path = env
-        .get("PATH")
-        .unwrap_or(OsStr::new("/usr/local/bin:/usr/bin:/bin"));
-    std::env::split_paths(path)
-        .filter(|d| !d.as_os_str().is_empty())
-        .map(|d| d.join("sqlite3"))
-        .find(|p| {
-            p.metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
-}
-
 /// A SQL string literal: quotes doubled.
 fn sql_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
@@ -118,7 +103,7 @@ fn is_session_id(id: &str) -> bool {
 
 /// Run `sql` read-only against the OpenCode database and return its rows.
 fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
-    let Some(sqlite3) = find_sqlite3(env) else {
+    let Some(sqlite3) = env.find_executable("sqlite3") else {
         return fail("sqlite3 is not installed");
     };
     // A relative path starting with "-" would be read as an option.
@@ -156,7 +141,7 @@ fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
 
 /// Check that sqlite3 and the database are there.
 fn check_ready(env: &Env) -> Result<()> {
-    if find_sqlite3(env).is_none() {
+    if env.find_executable("sqlite3").is_none() {
         return fail("sqlite3 is not installed");
     }
     // Without HOME the default paths would land in the current directory.
@@ -371,14 +356,6 @@ mod tests {
         write_private(&file, "new").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
         assert_eq!(mode(&file), 0o600);
-    }
-
-    #[test]
-    fn sqlite3_is_found_in_system_folders_without_a_path() {
-        assert!(find_sqlite3(&Env::default()).is_some());
-        // A PATH that is set is trusted: no sqlite3 there means none.
-        let short = Env::from_pairs([("PATH", "/nonexistent:")]);
-        assert_eq!(find_sqlite3(&short), None);
     }
 
     #[test]
