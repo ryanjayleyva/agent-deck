@@ -1,0 +1,14 @@
+[package]
+name = "agent-deck"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Hand off your work between Claude Code, Codex, OpenCode, and Pi without starting over, from any terminal"
+readme = "README.md"
+repository = "https://github.com/ryanjayleyva/agent-deck"
+license = "Apache-2.0"
+keywords = ["cli", "coding-agents", "handoff", "terminal", "tui"]
+categories = ["command-line-utilities"]
+publish = false
+
+[dependencies]
