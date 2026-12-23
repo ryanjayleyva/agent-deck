@@ -14,11 +14,13 @@ fn main() -> ExitCode {
         .collect();
     let env = Env::from_process();
     match agent_deck::run(&args, &env) {
-        Ok(handoff) => {
-            if writeln!(std::io::stdout(), "{}", handoff.prompt).is_err() {
+        Ok(out) => {
+            if writeln!(std::io::stdout(), "{}", out.stdout).is_err() {
                 return ExitCode::FAILURE;
             }
-            if clipboard::copy(&env, &handoff.prompt) {
+            if let Some(text) = &out.clipboard
+                && clipboard::copy(&env, text)
+            {
                 eprintln!("(copied to the clipboard)");
             }
             ExitCode::SUCCESS

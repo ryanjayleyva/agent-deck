@@ -18,11 +18,30 @@ pub const SUBCOMMANDS: [&str; 5] = ["pick", "sessions", "handoff", "export", "in
 /// Usage text printed when the command line is wrong.
 pub const USAGE: &str = "usage: agent-deck <pick|sessions|handoff|export|install> [args]";
 
-/// Run one subcommand. Only `handoff` is real; the rest are stubs until their
-/// slice lands. The caller prints and copies the returned prompt.
-pub fn run(args: &[String], env: &Env) -> Result<Handoff> {
+/// What a subcommand wants done: print `stdout`, and copy `clipboard` if set.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Output {
+    /// Text for standard output, without the trailing newline.
+    pub stdout: String,
+    /// Text for the clipboard, if any.
+    pub clipboard: Option<String>,
+}
+
+/// Run one subcommand. `handoff` and `export` are real; the rest are stubs
+/// until their slice lands. The caller prints and copies the output.
+pub fn run(args: &[String], env: &Env) -> Result<Output> {
     match args.first().map(String::as_str) {
-        Some("handoff") => handoff::handoff(&args[1..], env),
+        Some("handoff") => {
+            let prompt = handoff::handoff(&args[1..], env)?.prompt;
+            Ok(Output {
+                stdout: prompt.clone(),
+                clipboard: Some(prompt),
+            })
+        }
+        Some("export") => Ok(Output {
+            stdout: opencode::export(&args[1..], env)?.display().to_string(),
+            clipboard: None,
+        }),
         Some(cmd) if SUBCOMMANDS.contains(&cmd) => Err(Error::Failed(format!(
             "agent-deck: {cmd} is not implemented yet"
         ))),
