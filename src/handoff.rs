@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use crate::env::Env;
 use crate::error::{Error, Result};
 use crate::naming::{claude_folder_name, pi_folder_name};
+use crate::opencode;
 
 /// Usage text, the header comment of the shell script (no trailing newline).
 pub const HANDOFF_USAGE: &str = r"Print a prompt that points a new agent at a previous Claude Code, OpenCode
@@ -176,11 +177,25 @@ fn folder_for(agent: Agent, dir: &Path) -> String {
     }
 }
 
+/// Export an OpenCode session to a transcript. Without an id, the newest
+/// session of the current directory as typed, then of its real path; only the
+/// second failure is reported.
+fn opencode_transcript(arg: &str, env: &Env) -> Result<PathBuf> {
+    if !arg.is_empty() {
+        return opencode::export_session(env, arg);
+    }
+    let cwd = logical_cwd(env);
+    let physical = std::env::current_dir().and_then(std::fs::canonicalize);
+    let physical = physical.as_deref().unwrap_or(&cwd);
+    opencode::export_directory(env, &cwd.to_string_lossy())
+        .or_else(|_| opencode::export_directory(env, &physical.to_string_lossy()))
+}
+
 /// Find the transcript to point the agent at, or say why there is none.
 fn find_transcript(agent: Agent, arg: &str, env: &Env) -> Result<PathBuf> {
     let projects = projects_dir(agent, env);
     if agent == Agent::OpenCode && !arg.ends_with(".jsonl") {
-        return failed("handoff: OpenCode is not supported yet".into());
+        return opencode_transcript(arg, env);
     }
     if arg.ends_with(".jsonl") && Path::new(arg).is_file() {
         return absolute(Path::new(arg));
@@ -387,10 +402,7 @@ mod tests {
             e(&["--agent", "pi", "zz"]),
             "handoff: no Pi session with id zz"
         );
-        assert_eq!(
-            e(&["--agent", "opencode", "zz"]),
-            "handoff: OpenCode is not supported yet"
-        );
+        assert!(e(&["--agent", "opencode", "zz"]).starts_with("opencode-export: "));
     }
 
     #[test]
