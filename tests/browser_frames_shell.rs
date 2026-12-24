@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{CommandBuilder, PtySize};
 
 /// How long the output must stay unchanged before the next key is sent.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -196,14 +196,12 @@ fn run_program(
     no_color: bool,
     keys: &[&[u8]],
 ) -> Run {
-    let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: size.1,
-            cols: size.0,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .unwrap();
+    let pair = common::open_pty(PtySize {
+        rows: size.1,
+        cols: size.0,
+        pixel_width: 0,
+        pixel_height: 0,
+    });
     cmd = without_echo(cmd);
     cmd.env_clear();
     cmd.env("HOME", &fx.home);
