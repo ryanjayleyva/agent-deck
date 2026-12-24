@@ -2,7 +2,11 @@
 
 use std::io::{self, IsTerminal, Read, Write};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use super::keys::ByteSource;
 
@@ -10,6 +14,8 @@ use super::keys::ByteSource;
 pub struct Terminal {
     /// The `stty -g` string to restore, `None` when nothing was changed.
     saved: Option<String>,
+    /// Set when HUP, INT or TERM arrives while the terminal is held.
+    signaled: Arc<AtomicBool>,
 }
 
 /// Run stty on the terminal that stdin is attached to.
@@ -33,10 +39,20 @@ fn write_out(s: &str) {
 
 impl Terminal {
     /// Turn off echo and line buffering and hide the cursor. When stdin is not a
-    /// terminal nothing is changed and reads block until the input ends.
+    /// terminal nothing is changed and reads block until the input ends. On a
+    /// terminal, HUP, INT and TERM no longer stop the program: reads give the end
+    /// of the input and [`Terminal::signaled`] is true, so the program can restore
+    /// the terminal and exit like the shell launcher's traps did.
     pub fn enter() -> io::Result<Terminal> {
+        let signaled = Arc::new(AtomicBool::new(false));
         if !io::stdin().is_terminal() {
-            return Ok(Terminal { saved: None });
+            return Ok(Terminal {
+                saved: None,
+                signaled,
+            });
+        }
+        for signal in [SIGHUP, SIGINT, SIGTERM] {
+            signal_hook::flag::register(signal, Arc::clone(&signaled))?;
         }
         let saved = stty(&["-g"])?;
         // `min 0 time 1` is the escape timeout: a read gives up after 100 ms.
@@ -46,7 +62,15 @@ impl Terminal {
             return Err(e);
         }
         write_out("\x1b[?25l");
-        Ok(Terminal { saved: Some(saved) })
+        Ok(Terminal {
+            saved: Some(saved),
+            signaled,
+        })
+    }
+
+    /// Whether HUP, INT or TERM arrived. The program should then exit with 1.
+    pub fn signaled(&self) -> bool {
+        self.signaled.load(Ordering::Relaxed)
     }
 
     /// Rows and columns, 24 and 80 when they cannot be read.
@@ -77,6 +101,9 @@ impl ByteSource for Terminal {
     fn read_byte(&mut self, timeout: bool) -> io::Result<Option<u8>> {
         let mut buf = [0u8; 1];
         loop {
+            if self.signaled() {
+                return Ok(None);
+            }
             let started = Instant::now();
             match io::stdin().read(&mut buf) {
                 Ok(1) => return Ok(Some(buf[0])),

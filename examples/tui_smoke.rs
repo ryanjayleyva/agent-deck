@@ -11,7 +11,8 @@ fn main() {
     println!("size {rows}x{cols}");
     let code = loop {
         match read_key(&mut term) {
-            Ok(Some(Key::Char('q'))) | Ok(None) => break 0,
+            Ok(Some(Key::Char('q'))) => break 0,
+            Ok(None) => break i32::from(term.signaled()),
             Ok(Some(Key::Char('\u{3}'))) => break 1,
             Ok(Some(Key::Char(c))) => println!("key char {c}"),
             Ok(Some(Key::Up)) => println!("key up"),
