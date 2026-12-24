@@ -351,3 +351,20 @@ fn piped_stdin_draws_a_frame_and_exits_zero() {
     assert_eq!(out.status.code(), Some(0), "stdout {stdout:?}");
     assert!(stdout.contains("Fixture claude title"), "stdout {stdout:?}");
 }
+
+#[test]
+fn a_signal_exits_one_and_shows_the_cursor() {
+    for signal in ["TERM", "HUP", "INT"] {
+        let fixture = Fixture::new();
+        fixture.claude_session();
+        let mut run = Run::start(&fixture);
+        run.wait_for("Fixture claude title");
+        let pid = run.child.process_id().unwrap();
+        let status = Command::new("kill")
+            .args([format!("-{signal}"), pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        run.finish(1);
+    }
+}
