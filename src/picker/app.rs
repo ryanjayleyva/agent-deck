@@ -176,6 +176,9 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
         let Some(key) = read_key(&mut terminal)? else {
             return Ok(i32::from(terminal.signaled()));
         };
+        if key == Key::Resize {
+            continue;
+        }
         if key == Key::Char('\u{3}') {
             return Ok(1);
         }

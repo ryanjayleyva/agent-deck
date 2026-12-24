@@ -19,6 +19,10 @@ fn main() {
             Ok(Some(Key::Down)) => println!("key down"),
             Ok(Some(Key::Escape)) => println!("key escape"),
             Ok(Some(Key::Unknown)) => println!("key unknown"),
+            Ok(Some(Key::Resize)) => {
+                let (rows, cols) = term.size();
+                println!("size {rows}x{cols}");
+            }
             Err(_) => break 2,
         }
     };

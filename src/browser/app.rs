@@ -226,7 +226,8 @@ pub fn run(env: &Env) -> Result<i32> {
         );
         std::io::stdout().write_all(notice.as_bytes())?;
         std::io::stdout().flush()?;
-        read_key(&mut terminal)?;
+        // A resize is not a key press.
+        while read_key(&mut terminal)? == Some(Key::Resize) {}
         return Ok(1);
     }
     let mut state = State::default();
@@ -262,6 +263,9 @@ pub fn run(env: &Env) -> Result<i32> {
         let Some(key) = read_key(&mut terminal)? else {
             return Ok(i32::from(terminal.signaled()));
         };
+        if key == Key::Resize {
+            continue;
+        }
         if key == Key::Char('\u{3}') {
             return Ok(1);
         }
