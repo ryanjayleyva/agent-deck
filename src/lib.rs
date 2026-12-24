@@ -33,7 +33,7 @@ pub struct Output {
     pub exit_code: i32,
 }
 
-/// Run one subcommand. `sessions`, `handoff` and `export` are real; the rest are stubs
+/// Run one subcommand. `pick`, `sessions`, `handoff` and `export` are real; the rest are stubs
 /// until their slice lands. The caller prints and copies the output.
 pub fn run(args: &[String], env: &Env) -> Result<Output> {
     match args.first().map(String::as_str) {
@@ -54,6 +54,11 @@ pub fn run(args: &[String], env: &Env) -> Result<Output> {
             stdout: String::new(),
             clipboard: None,
             exit_code: browser::run(env)?,
+        }),
+        Some("pick") => Ok(Output {
+            stdout: String::new(),
+            clipboard: None,
+            exit_code: picker::run(&args[1..], env)?,
         }),
         Some(cmd) if SUBCOMMANDS.contains(&cmd) => Err(Error::Failed(format!(
             "agent-deck: {cmd} is not implemented yet"
@@ -83,8 +88,8 @@ mod tests {
     }
 
     #[test]
-    fn run_known_command_reports_not_implemented() {
-        let err = run(&args(&["pick"]), &Env::default()).unwrap_err();
-        assert_eq!(err.to_string(), "agent-deck: pick is not implemented yet");
+    fn run_pick_rejects_unknown_arguments() {
+        let err = run(&args(&["pick", "x"]), &Env::default()).unwrap_err();
+        assert_eq!(err.to_string(), "usage: agent-deck pick [--config <path>]");
     }
 }
