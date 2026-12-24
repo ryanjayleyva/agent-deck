@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 /// How long the output must stay unchanged before the next key is sent.
-const SETTLE: Duration = Duration::from_millis(130);
+const SETTLE: Duration = Duration::from_millis(200);
+/// The longest wait for the frame a key should draw.
+const FRAME_WAIT: Duration = Duration::from_secs(5);
 
 /// Tools the shell needs, linked into a PATH of their own.
 const TOOLS: [&str; 6] = ["zsh", "stty", "sleep", "cat", "dd", "mkdir"];
@@ -181,11 +183,19 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
         thread::sleep(Duration::from_millis(20));
     }
     settle(Duration::from_millis(400));
+    let drawn = || count_frames(&out.lock().unwrap());
     for key in &job.keys {
         if child.try_wait().unwrap().is_some() {
             break;
         }
+        let before = drawn();
         let _ = writer.write_all(key).and_then(|()| writer.flush());
+        // Every key redraws, but a slow program (zsh waits to tell a lone ESC from the start
+        // of a sequence) can take longer than the settle time, so wait for the frame itself.
+        let deadline = Instant::now() + FRAME_WAIT;
+        while drawn() == before && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
         settle(Duration::ZERO);
     }
     // The picker has no quit key, so it is stopped once the last frame is out.
@@ -194,6 +204,10 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
     let bytes = out.lock().unwrap().clone();
     drop(out);
     bytes
+}
+
+fn count_frames(out: &[u8]) -> usize {
+    out.windows(4).filter(|w| w == b"\x1b[2J").count()
 }
 
 fn frames(out: &[u8]) -> Vec<String> {
@@ -208,7 +222,15 @@ fn frames(out: &[u8]) -> Vec<String> {
 
 /// A description of the first difference, or None when the runs agree.
 fn diff(shell: &[u8], rust: &[u8]) -> Option<String> {
-    let (a, mut b) = (frames(shell), frames(rust));
+    let (mut a, mut b) = (frames(shell), frames(rust));
+    // Both programs are killed once the last frame is out, and what they print while
+    // stopping (the cursor shown again) may or may not be captured before the pty is read.
+    // Terminal restore on a signal is checked in picker_pty.rs.
+    for last in [a.last_mut(), b.last_mut()].into_iter().flatten() {
+        while let Some(rest) = last.strip_suffix("\x1b[?25h") {
+            *last = rest.to_owned();
+        }
+    }
     // The terminal layer hides the cursor on entry; the shell hides it in each frame.
     if let Some(first) = b.first_mut() {
         *first = first.strip_prefix("\x1b[?25l").unwrap_or(first).to_owned();
