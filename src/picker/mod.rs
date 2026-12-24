@@ -2,5 +2,7 @@
 //! the rows and the selection. No terminal code lives here.
 
 mod config;
+mod model;
 
 pub use config::{AgentDef, Config, EMBEDDED_CONFIG, installed_binary, load_config, parse};
+pub use model::{Agent, Picker, Row};
