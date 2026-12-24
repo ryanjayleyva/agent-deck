@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM, SIGWINCH};
 use signal_hook::iterator::Signals;
 
 use super::keys::ByteSource;
@@ -32,6 +32,10 @@ pub struct Terminal {
     saved: Arc<Mutex<Option<String>>>,
     /// Set when HUP, INT or TERM arrives while the terminal is held.
     signaled: Arc<AtomicBool>,
+    /// Set when the window is resized, cleared by [`ByteSource::resized`].
+    winch: Arc<AtomicBool>,
+    /// Rows and columns, read once at the start and again after each resize.
+    size: (usize, usize),
 }
 
 /// Run stty on the terminal that stdin is attached to.
@@ -45,6 +49,20 @@ fn stty(args: &[&str]) -> io::Result<String> {
         return Err(io::Error::other("stty failed"));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// Ask the terminal for its rows and columns, 24 and 80 when that fails.
+fn read_size() -> (usize, usize) {
+    let parsed = stty(&["size"]).ok().and_then(|s| {
+        let mut it = s.split_whitespace();
+        let rows = it.next()?.parse::<usize>().ok()?;
+        let cols = it.next()?.parse::<usize>().ok()?;
+        Some((rows, cols))
+    });
+    match parsed {
+        Some((r, c)) if r > 0 && c > 0 => (r, c),
+        _ => (24, 80),
+    }
 }
 
 fn write_out(s: &str) {
@@ -73,6 +91,7 @@ impl Terminal {
     pub fn enter() -> io::Result<Terminal> {
         let input = File::from(io::stdin().as_fd().try_clone_to_owned()?);
         let signaled = Arc::new(AtomicBool::new(false));
+        let winch = Arc::new(AtomicBool::new(false));
         let saved = Arc::new(Mutex::new(None));
         if !io::stdin().is_terminal() {
             return Ok(Terminal {
@@ -81,8 +100,11 @@ impl Terminal {
                 tty: false,
                 saved,
                 signaled,
+                winch,
+                size: (24, 80),
             });
         }
+        signal_hook::flag::register(SIGWINCH, Arc::clone(&winch))?;
         let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
         let (flag, modes) = (Arc::clone(&signaled), Arc::clone(&saved));
         std::thread::spawn(move || {
@@ -110,6 +132,8 @@ impl Terminal {
             tty: true,
             saved,
             signaled,
+            winch,
+            size: read_size(),
         })
     }
 
@@ -120,16 +144,7 @@ impl Terminal {
 
     /// Rows and columns, 24 and 80 when they cannot be read.
     pub fn size(&self) -> (usize, usize) {
-        let parsed = stty(&["size"]).ok().and_then(|s| {
-            let mut it = s.split_whitespace();
-            let rows = it.next()?.parse::<usize>().ok()?;
-            let cols = it.next()?.parse::<usize>().ok()?;
-            Some((rows, cols))
-        });
-        match parsed {
-            Some((r, c)) if r > 0 && c > 0 => (r, c),
-            _ => (24, 80),
-        }
+        self.size
     }
 
     /// Put the terminal back as it was and show the cursor. Safe to call twice.
@@ -146,7 +161,8 @@ impl ByteSource for Terminal {
         }
         let mut buf = [0u8; 1];
         loop {
-            if self.signaled() {
+            // A resize ends a wait for a key at once; `resized` then says why.
+            if self.signaled() || (!timeout && self.winch.load(Ordering::Relaxed)) {
                 return Ok(None);
             }
             let started = Instant::now();
@@ -168,6 +184,14 @@ impl ByteSource for Terminal {
 
     fn push_back(&mut self, byte: u8) {
         self.pending = Some(byte);
+    }
+
+    fn resized(&mut self) -> bool {
+        let changed = self.winch.swap(false, Ordering::Relaxed);
+        if changed {
+            self.size = read_size();
+        }
+        changed
     }
 }
 

@@ -13,6 +13,8 @@ pub enum Key {
     Escape,
     /// Any other escape sequence.
     Unknown,
+    /// The window changed size. Nothing was typed.
+    Resize,
 }
 
 /// Where the bytes come from.
@@ -24,12 +26,18 @@ pub trait ByteSource {
 
     /// Hand one byte back: the next `read_byte` gives it again.
     fn push_back(&mut self, byte: u8);
+
+    /// Whether the window was resized since the last call. A waiting `read_byte`
+    /// gives `None` for that, and [`read_key`] turns the `None` into [`Key::Resize`].
+    fn resized(&mut self) -> bool {
+        false
+    }
 }
 
-/// Read one key. `None` is the end of the input.
+/// Read one key. `None` is the end of the input (or a signal).
 pub fn read_key(source: &mut impl ByteSource) -> io::Result<Option<Key>> {
     let Some(first) = next_char(source, false)? else {
-        return Ok(None);
+        return Ok(source.resized().then_some(Key::Resize));
     };
     if first != '\x1b' {
         return Ok(Some(Key::Char(first)));
@@ -188,6 +196,23 @@ mod tests {
         assert_eq!(one("é".as_bytes()), [Key::Char('é')]);
         assert_eq!(one("€".as_bytes()), [Key::Char('€')]);
         assert_eq!(one("🦀x".as_bytes()), [Key::Char('🦀'), Key::Char('x')]);
+    }
+
+    #[test]
+    fn a_resize_is_a_key_once() {
+        struct Resizing(bool);
+        impl ByteSource for Resizing {
+            fn read_byte(&mut self, _timeout: bool) -> io::Result<Option<u8>> {
+                Ok(None)
+            }
+            fn push_back(&mut self, _byte: u8) {}
+            fn resized(&mut self) -> bool {
+                std::mem::take(&mut self.0)
+            }
+        }
+        let mut source = Resizing(true);
+        assert_eq!(read_key(&mut source).unwrap(), Some(Key::Resize));
+        assert_eq!(read_key(&mut source).unwrap(), None);
     }
 
     #[test]

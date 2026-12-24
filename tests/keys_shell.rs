@@ -39,7 +39,7 @@ fn rust_keys(bytes: &[u8]) -> String {
             Key::Up => "up".into(),
             Key::Down => "down".into(),
             Key::Escape => "escape".into(),
-            Key::Unknown => String::new(),
+            Key::Unknown | Key::Resize => String::new(),
         };
         out.push_str(&format!("[{}]", hex(text.as_bytes()).replace('-', "")));
     }
