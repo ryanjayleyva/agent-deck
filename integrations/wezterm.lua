@@ -1,5 +1,5 @@
 -- agent-deck for WezTerm: key bindings that open the agent picker and the
--- session browser, with the same prefix and chords as the Rex setup in init.lua.
+-- session browser, with the same prefix and chords as the Rex setup in integrations/rex.lua.
 --
 -- Put this repo where WezTerm's package.path looks, then in ~/.wezterm.lua:
 --
@@ -7,7 +7,7 @@
 --
 --   local wezterm = require("wezterm")
 --   local config = wezterm.config_builder()
---   require("agent-deck.wezterm").apply_to_config(config)
+--   require("agent-deck.integrations.wezterm").apply_to_config(config)
 --   return config
 --
 -- Needs the agent-deck binary (see docs/integration/wezterm.md). Chords, with
@@ -44,38 +44,15 @@ local act = wezterm.action
 
 local M = {}
 
--- Starts the agent-deck binary. $1 is the bin option (may be empty), $2 the
--- directory of this file, the rest are the arguments for agent-deck. Without a
--- bin it looks on PATH, then in ~/.cargo/bin (a Finder-launched WezTerm has a
--- sparse PATH), then in target/release next to this file. The binary resolves
--- the login PATH itself. A missing binary is said in the pane instead of closing
--- it silently.
-local launcher = [[
-bin=$1
-dir=$2
-shift 2
-if [ -z "$bin" ]; then
-  for c in "$(command -v agent-deck)" "${CARGO_HOME:-$HOME/.cargo}/bin/agent-deck" "$dir/target/release/agent-deck"; do
-    if [ -f "$c" ] && [ -x "$c" ]; then bin=$c; break; fi
-  done
-fi
-if [ ! -f "$bin" ] || [ ! -x "$bin" ]; then
-  printf 'The agent-deck binary was not found%s.\n' "${bin:+ (not executable: $bin)}"
-  printf 'Install it with: cargo install --path "%s"\n' "$dir"
-  printf 'or build it with: cargo build --release (in "%s")\n' "$dir"
-  printf 'Press enter to close.\n'
-  read -r _
-  exit 1
-fi
-exec "$bin" "$@"
-]]
-
--- WezTerm's Lua has no debug library, so the folder of this file comes from the
--- path `require` passes to the chunk, else from searching package.path.
+-- The shared launcher script (integrations/launcher.lua), found by name from this module's.
 local module_name, module_path = ...
+local launcher = require((module_name:gsub("[^.]+$", "launcher")))
+
+-- WezTerm's Lua has no debug library, so the repo folder comes from the path
+-- `require` passes to the chunk, else from searching package.path.
 local function root()
-	local path = module_path or package.searchpath(module_name or "agent-deck.wezterm", package.path)
-	return (path and path:match("^(.*)/wezterm%.lua$")) or "."
+	local path = module_path or package.searchpath(module_name, package.path)
+	return (path and path:match("^(.*)/integrations/wezterm%.lua$")) or "."
 end
 
 -- The key, or nil when the option is false. A shifted symbol such as ! may reach
@@ -91,9 +68,9 @@ local function bind(keys, key, action)
 	end
 end
 
--- A command for SpawnCommand: the wrapper above, then agent-deck's arguments.
+-- A command for SpawnCommand: the launcher script, then agent-deck's arguments.
 local function command(dir, bin, ...)
-	return { args = { "sh", "-c", launcher, "sh", bin, dir, ... } }
+	return { args = launcher.command(bin, dir, ...) }
 end
 
 function M.apply_to_config(config, opts)
