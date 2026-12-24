@@ -12,11 +12,13 @@
 --   popup_key chord that opens the picker in a popup, or false to skip binding.
 --             Default "ctrl+a>shift+y". The old name, key, works until
 --             February 2027 and is removed in March 2027.
---   pane_key  chord that opens the picker in a pane on the right, or false to
---             skip binding. Default "ctrl+a>shift+u"
+--   pane_key  chord that opens the picker in a pane at the far right of the
+--             window, whichever pane has focus, or false to skip binding.
+--             Default "ctrl+a>shift+u"
 --   sessions_key
---             chord that opens the session browser in a pane on the left, or
---             false to skip binding. Default "ctrl+a>shift+["
+--             chord that opens the session browser in a pane at the far left of
+--             the window, whichever pane has focus, or false to skip binding.
+--             Default "ctrl+a>shift+["
 --   close_key chord that closes the focused pane, so you can always leave the
 --             picker or the session browser, or false to skip binding (do this
 --             if you already bind pane.close). Default "ctrl+a>x"
@@ -27,8 +29,9 @@
 --   bin       path to the agent-deck binary. Default: agent-deck on PATH, else
 --             ~/.cargo/bin/agent-deck (cargo install --path .), else
 --             target/release/agent-deck next to this file (cargo build --release)
---   ratio     share of the width the existing pane keeps when the picker or the
---             session browser opens beside it, between 0 and 1. Default 0.65
+--   ratio     share of the window width that everything already open keeps when
+--             the picker or the session browser opens beside it, between 0 and 1.
+--             Default 0.65
 
 local M = {}
 
@@ -85,6 +88,34 @@ local function focused_cwd(block_id)
 		end
 	end
 
+	return nil
+end
+
+-- The block or split that holds the whole tiled layout of the window the block
+-- is in, so a new pane can open at the window's far left or far right whichever
+-- pane has focus. Returns nil when it can't be found; callers then use the block.
+local function window_root(block_id)
+	local view = rex.session.view({})
+	if not view then
+		return nil
+	end
+	for _, window in ipairs(view.windows or {}) do
+		local found, tiled = false, nil
+		for _, layer in ipairs(window.layers or {}) do
+			for _, block in ipairs(layer.blocks or {}) do
+				if block.block_id == block_id then
+					found = true
+				end
+			end
+			if layer.kind == "tiled" then
+				tiled = layer
+			end
+		end
+		if found and tiled and tiled.layout then
+			local root = tiled.layout
+			return (root.split and root.split.split_id) or root.block_id
+		end
+	end
 	return nil
 end
 
@@ -153,7 +184,7 @@ function M.setup(opts)
 
 		run = function(ctx)
 			return rex.session.new_split({
-				anchor_id = ctx.block_id,
+				anchor_id = window_root(ctx.block_id) or ctx.block_id,
 				direction = "horizontal",
 				side = "after",
 				ratio = ratio,
@@ -170,7 +201,7 @@ function M.setup(opts)
 
 		run = function(ctx)
 			return rex.session.new_split({
-				anchor_id = ctx.block_id,
+				anchor_id = window_root(ctx.block_id) or ctx.block_id,
 				direction = "horizontal",
 				-- The new pane is the part before the existing one, and the ratio is
 				-- what that part gets, so this leaves it the same share as the
