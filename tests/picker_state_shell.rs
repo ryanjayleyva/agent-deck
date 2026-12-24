@@ -2,6 +2,8 @@
 //! `Picker::select_last_used`) with the shell's `select_last_used` and `remember_agent`.
 //! Skipped unless `AGENT_DECK_SHELL_DIR` points at the shell launcher checkout.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -9,7 +11,7 @@ use agent_deck::env::Env;
 use agent_deck::picker::{AgentDef, Picker, read_last, remember, state_file};
 
 fn shell_root() -> Option<PathBuf> {
-    std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from)
+    common::shell_dir()
 }
 
 /// Single-quote `s` for zsh.

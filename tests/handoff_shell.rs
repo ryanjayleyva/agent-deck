@@ -4,6 +4,8 @@
 //!
 //! The clipboard is always a fake tool in a private PATH, so a run never touches the real one.
 
+mod common;
+
 use std::fs::{self, File};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -25,7 +27,7 @@ struct Fx {
 
 /// None when the shell checkout is not configured, so the test returns early.
 fn fx() -> Option<Fx> {
-    let shell = PathBuf::from(std::env::var_os("AGENT_DECK_SHELL_DIR")?).join("bin/handoff");
+    let shell = common::shell_dir()?.join("bin/handoff");
     let tmp = TempDir::new().unwrap();
     let root = tmp.path().canonicalize().unwrap();
     let home = root.join("home");

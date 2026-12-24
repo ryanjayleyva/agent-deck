@@ -7,6 +7,8 @@
 //! Decided differences are applied to the shell side only: the cache segment
 //! `rex-agent-launcher` becomes `agent-deck`, and the usage text gets its three edits.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -27,8 +29,7 @@ struct Fx {
 
 /// None when the shell checkout is not configured, so the test returns early.
 fn fx() -> Option<Fx> {
-    let shell =
-        PathBuf::from(std::env::var_os("AGENT_DECK_SHELL_DIR")?).join("bin/opencode-export");
+    let shell = common::shell_dir()?.join("bin/opencode-export");
     let tmp = TempDir::new().unwrap();
     let root = tmp.path().canonicalize().unwrap();
     let home = root.join("home");

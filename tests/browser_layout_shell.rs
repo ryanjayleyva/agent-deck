@@ -1,7 +1,9 @@
 //! Compares `browser::plan_layout` with the shell browser's `measure_terminal` and
 //! `plan_layout`. Skipped unless `AGENT_DECK_SHELL_DIR` points at the shell checkout.
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::path::Path;
 use std::process::Command;
 
 use agent_deck::browser::plan_layout;
@@ -73,7 +75,7 @@ done; done; done
 
 #[test]
 fn layout_matches_the_shell() {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from) else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let mut compared = 0;

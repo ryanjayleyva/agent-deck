@@ -2,6 +2,8 @@
 //! byte for byte, in a pty. Skipped unless `AGENT_DECK_SHELL_DIR` points at a
 //! checkout of the shell launcher.
 
+mod common;
+
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -341,10 +343,10 @@ fn scripts(rows: usize) -> Vec<(&'static str, Vec<&'static [u8]>)> {
 
 #[test]
 fn frames_match_the_shell() {
-    let Some(shell_dir) = std::env::var_os("AGENT_DECK_SHELL_DIR") else {
+    let Some(shell_dir) = common::shell_dir() else {
         return;
     };
-    let browser = PathBuf::from(shell_dir).join("bin/session-browser");
+    let browser = shell_dir.join("bin/session-browser");
     let fx = build_fixture();
     let rust_exe = env!("CARGO_BIN_EXE_agent-deck");
     let zsh = fx.bin.join("zsh");

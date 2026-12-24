@@ -1,6 +1,8 @@
 //! Compares the browser model with the shell launcher's session-browser functions.
 //! Skipped unless `AGENT_DECK_SHELL_DIR` points at a checkout of the `shell-final` tag.
 
+mod common;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -12,7 +14,7 @@ const OPENCODE: Agent = Agent::OpenCode;
 const PI: Agent = Agent::Pi;
 
 fn shell_root() -> Option<PathBuf> {
-    std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from)
+    common::shell_dir()
 }
 
 fn name(agent: Agent) -> &'static str {

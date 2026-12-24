@@ -1,6 +1,8 @@
 //! Compares `naming` with the shell launcher. Skipped unless `AGENT_DECK_SHELL_DIR`
 //! points at a checkout of the `shell-final` tag.
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -42,7 +44,7 @@ fn shell(root: &Path, file: &str, func: &str, dir: &str) -> String {
 
 #[test]
 fn folder_names_match_the_shell_launcher() {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR") else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let root = Path::new(&root);

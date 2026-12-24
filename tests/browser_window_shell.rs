@@ -1,6 +1,8 @@
 //! Compares `plan_window` with the shell launcher's `plan_list_window`. Skipped
 //! unless `AGENT_DECK_SHELL_DIR` points at a checkout of the shell launcher.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -126,7 +128,7 @@ fn shell(root: &str, name: &str, input: &str, body: &str) -> Vec<String> {
 
 #[test]
 fn window_matches_shell() {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR") else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let root = root.to_str().expect("utf-8 path");
@@ -180,7 +182,7 @@ fn window_matches_shell() {
 
 #[test]
 fn walking_the_list_matches_shell() {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR") else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let root = root.to_str().expect("utf-8 path");
