@@ -28,9 +28,11 @@ pub struct Output {
     pub stdout: String,
     /// Text for the clipboard, if any.
     pub clipboard: Option<String>,
+    /// The process exit code.
+    pub exit_code: i32,
 }
 
-/// Run one subcommand. `handoff` and `export` are real; the rest are stubs
+/// Run one subcommand. `sessions`, `handoff` and `export` are real; the rest are stubs
 /// until their slice lands. The caller prints and copies the output.
 pub fn run(args: &[String], env: &Env) -> Result<Output> {
     match args.first().map(String::as_str) {
@@ -39,11 +41,18 @@ pub fn run(args: &[String], env: &Env) -> Result<Output> {
             Ok(Output {
                 stdout: prompt.clone(),
                 clipboard: Some(prompt),
+                exit_code: 0,
             })
         }
         Some("export") => Ok(Output {
             stdout: opencode::export(&args[1..], env)?.display().to_string(),
             clipboard: None,
+            exit_code: 0,
+        }),
+        Some("sessions") => Ok(Output {
+            stdout: String::new(),
+            clipboard: None,
+            exit_code: browser::run(env)?,
         }),
         Some(cmd) if SUBCOMMANDS.contains(&cmd) => Err(Error::Failed(format!(
             "agent-deck: {cmd} is not implemented yet"

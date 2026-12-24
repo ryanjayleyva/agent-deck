@@ -15,7 +15,8 @@ fn main() -> ExitCode {
     let env = Env::from_process();
     match agent_deck::run(&args, &env) {
         Ok(out) => {
-            if writeln!(std::io::stdout(), "{}", out.stdout).is_err() {
+            // `sessions` draws its own screen and prints nothing more.
+            if !out.stdout.is_empty() && writeln!(std::io::stdout(), "{}", out.stdout).is_err() {
                 return ExitCode::FAILURE;
             }
             if let Some(text) = &out.clipboard
@@ -23,7 +24,7 @@ fn main() -> ExitCode {
             {
                 eprintln!("(copied to the clipboard)");
             }
-            ExitCode::SUCCESS
+            ExitCode::from(u8::try_from(out.exit_code).unwrap_or(1))
         }
         Err(err) => {
             eprintln!("{err}");
