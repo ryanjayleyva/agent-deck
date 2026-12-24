@@ -27,7 +27,9 @@ impl Fixture {
         std::fs::create_dir_all(&bin).unwrap();
         for name in ["alpha", "beta"] {
             let stub = bin.join(name);
-            std::fs::write(&stub, "#!/bin/sh\necho \"AGENT-RAN [$*] $$\"\nexit 7\n").unwrap();
+            // Perl reads the environment as it was received; a shell would correct a stale PWD.
+            let script = "#!/usr/bin/perl\nprint \"AGENT-RAN [@ARGV] $$\\n\";\nprint \"AGENT-PWD $ENV{PWD}\\n\";\nexit 7;\n";
+            std::fs::write(&stub, script).unwrap();
             std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The terminal layer runs stty from PATH.
@@ -365,4 +367,71 @@ fn the_launch_directory_is_shortened_under_home() {
     assert!(run.text().contains("Launch in"), "output {:?}", run.text());
     run.send(&[3]);
     run.finish_restored(1);
+}
+
+#[test]
+fn a_program_in_the_current_directory_is_not_run_in_place_of_the_agent() {
+    let fixture = Fixture::new();
+    let project = fixture.home().join("project");
+    let decoy = project.join("alpha");
+    std::fs::write(&decoy, "#!/bin/sh\necho DECOY-RAN\nexit 9\n").unwrap();
+    std::fs::set_permissions(&decoy, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut cmd = fixture.command();
+    // The empty entry first means "the current directory" to a program that searches PATH.
+    let mut path = std::ffi::OsString::from(":");
+    path.push(fixture.dir.path().join("bin"));
+    cmd.env("PATH", path);
+    cmd.cwd(&project);
+    let mut run = Run::start(cmd);
+    run.send(b"1");
+    run.assert_launched(&fixture, "Alpha");
+    assert!(!run.text().contains("DECOY-RAN"), "output {:?}", run.text());
+}
+
+#[test]
+fn a_stale_pwd_is_replaced_for_the_agent() {
+    let fixture = Fixture::new();
+    let project = fixture.home().join("project");
+    let mut cmd = fixture.command();
+    cmd.cwd(&project);
+    cmd.env("PWD", "/no/such/place");
+    let mut run = Run::start(cmd);
+    run.send(b"1");
+    run.assert_launched(&fixture, "Alpha");
+    let real = std::fs::canonicalize(&project).unwrap();
+    let text = run.text();
+    assert!(
+        text.contains(&format!("AGENT-PWD {}", real.display())),
+        "output {text:?}"
+    );
+    assert!(!text.contains("/no/such/place"), "output {text:?}");
+}
+
+#[test]
+fn without_home_the_picker_runs_and_remembers_nothing() {
+    let fixture = Fixture::new();
+    let mut cmd = fixture.command();
+    cmd.env_remove("HOME");
+    cmd.env_remove("XDG_STATE_HOME");
+    let mut run = Run::start(cmd);
+    run.send(b"1");
+    let pid = run.pid();
+    assert_eq!(run.exit_code(), 7, "output {:?}", run.text());
+    assert!(run.text().contains(&format!("AGENT-RAN [] {pid}")));
+    assert!(!fixture.state_file().exists());
+    // Nothing was made up under the current directory either.
+    assert!(!fixture.home().join(".local").exists());
+}
+
+#[test]
+fn a_damaged_state_file_is_ignored_and_then_replaced() {
+    let fixture = Fixture::new();
+    let state = fixture.state_file();
+    std::fs::create_dir_all(state.parent().unwrap()).unwrap();
+    std::fs::write(&state, [0xff, 0xfe, 0x00, b'\n']).unwrap();
+    let mut run = Run::start(fixture.command());
+    run.send(b"2");
+    run.assert_launched(&fixture, "Beta");
+    let mode = std::fs::metadata(&state).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
 }
