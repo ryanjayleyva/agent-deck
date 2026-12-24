@@ -16,7 +16,9 @@ use std::time::{Duration, Instant, SystemTime};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 /// How long the output must stay unchanged before the next key is sent.
-const SETTLE: Duration = Duration::from_millis(150);
+const SETTLE: Duration = Duration::from_millis(200);
+/// The longest wait for the frame a key should draw.
+const FRAME_WAIT: Duration = Duration::from_secs(5);
 
 /// Tools the shell needs, linked into a PATH of their own so no clipboard tool is found.
 const TOOLS: [&str; 14] = [
@@ -200,6 +202,7 @@ fn run_program(
             pixel_height: 0,
         })
         .unwrap();
+    cmd = without_echo(cmd);
     cmd.env_clear();
     cmd.env("HOME", &fx.home);
     cmd.env("PATH", &fx.bin);
@@ -229,7 +232,7 @@ fn run_program(
     let mut writer = pair.master.take_writer().unwrap();
     let mut killer = child.clone_killer();
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(25));
+        thread::sleep(Duration::from_secs(45));
         let _ = killer.kill();
     });
 
@@ -249,16 +252,26 @@ fn run_program(
         }
     };
     // A key sent before the program has drawn its first frame is echoed by the terminal.
-    let first_frame = Instant::now() + Duration::from_secs(10);
+    let first_frame = Instant::now() + Duration::from_secs(20);
     while Instant::now() < first_frame && !out.lock().unwrap().windows(4).any(|w| w == b"\x1b[2J") {
         thread::sleep(Duration::from_millis(20));
     }
     settle(Duration::from_millis(400));
+    let drawn = || count_frames(&out.lock().unwrap());
     for key in keys {
         if child.try_wait().unwrap().is_some() {
             break;
         }
+        let before = drawn();
         let _ = writer.write_all(key).and_then(|()| writer.flush());
+        // A slow program (zsh waits to tell a lone ESC from the start of a sequence) can take
+        // longer than the settle time to redraw, so wait for the frame itself, or for the exit
+        // that a quit key causes instead of a frame.
+        let deadline = Instant::now() + FRAME_WAIT;
+        while drawn() == before && child.try_wait().unwrap().is_none() && Instant::now() < deadline
+        {
+            thread::sleep(Duration::from_millis(20));
+        }
         settle(Duration::ZERO);
     }
     let mut code = None;
@@ -284,6 +297,20 @@ fn run_program(
     Run { out: bytes, code }
 }
 
+/// Run `cmd` with the terminal's echo off. A shell only turns echo off while it is inside a
+/// read, so a key sent while it is still drawing would be echoed into the frame. The echo is
+/// the terminal's, not the program's, and the same for both programs, so it is left out.
+fn without_echo(cmd: CommandBuilder) -> CommandBuilder {
+    let mut wrapped = CommandBuilder::new("/bin/sh");
+    wrapped.args(["-c", "/bin/stty -echo; exec \"$@\"", "sh"]);
+    wrapped.args(cmd.get_argv());
+    wrapped
+}
+
+fn count_frames(out: &[u8]) -> usize {
+    out.windows(4).filter(|w| w == b"\x1b[2J").count()
+}
+
 fn frames(out: &[u8]) -> Vec<String> {
     // The Rust program writes a frame in one big write. When that fills the pty's queue, macOS
     // can repeat the CR of its newline translation, which a terminal does not show.
@@ -296,7 +323,15 @@ fn frames(out: &[u8]) -> Vec<String> {
 
 /// A description of the first difference, or None when the runs agree.
 fn diff(shell: &Run, rust: &Run) -> Option<String> {
-    let (a, mut b) = (frames(&shell.out), frames(&rust.out));
+    let (mut a, mut b) = (frames(&shell.out), frames(&rust.out));
+    // A program that is killed after its last frame prints the cursor again while it stops,
+    // and whether that is captured before the pty is read is a race. Terminal restore on
+    // a signal is checked in browser_pty.rs.
+    for last in [a.last_mut(), b.last_mut()].into_iter().flatten() {
+        while let Some(rest) = last.strip_suffix("\x1b[?25h") {
+            *last = rest.to_owned();
+        }
+    }
     // The terminal layer hides the cursor on entry; the shell hides it in each frame.
     if let Some(first) = b.first_mut() {
         *first = first.strip_prefix("\x1b[?25l").unwrap_or(first).to_owned();
