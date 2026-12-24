@@ -835,10 +835,13 @@ fn unreadable_database_file() {
     let s = exp(&["ses_new"]).set("OPENCODE_DB", "<T>/garbage.db");
     let sh = run(&fx, &s, false);
     let rs = run(&fx, &s, true);
-    // Only the exit code and the absence of output files are compared: sqlite3's own message
-    // is passed through by the shell and may be worded differently by the port.
-    assert_eq!(rs.code, sh.code, "shell {sh:?} rust {rs:?}");
+    // The shell lets sqlite3's own exit code through (1 or 26, depending on the sqlite3
+    // version), against its documented "1". The port always exits 1 (DECISIONS D-11), so the
+    // code is checked on its own. sqlite3's message is passed through by both, and so is
+    // compared exactly, with the output files.
+    assert_ne!(sh.code, 0, "shell {sh:?}");
+    assert_eq!(rs.code, 1, "rust {rs:?}");
+    assert_eq!(rs.stderr, sh.stderr);
     assert_eq!(rs.stdout, sh.stdout);
     assert_eq!(rs.files, sh.files);
-    assert_ne!(rs.code, 0);
 }
