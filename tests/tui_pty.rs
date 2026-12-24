@@ -1,6 +1,7 @@
 //! Smoke tests of the terminal layer in a real pty.
 
 use std::io::{Read, Write};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -152,4 +153,31 @@ fn keys_are_named() {
     run.wait_for("key char x");
     run.send(b"q");
     run.finish(0);
+}
+
+/// Send `signal` to the program and expect it to restore the terminal and exit 1.
+fn signal_exits_one(signal: &str) {
+    let run = start();
+    let pid = run.child.process_id().unwrap();
+    let status = Command::new("kill")
+        .args([format!("-{signal}"), pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    run.finish(1);
+}
+
+#[test]
+fn term_restores_the_terminal() {
+    signal_exits_one("TERM");
+}
+
+#[test]
+fn hup_restores_the_terminal() {
+    signal_exits_one("HUP");
+}
+
+#[test]
+fn int_restores_the_terminal() {
+    signal_exits_one("INT");
 }
