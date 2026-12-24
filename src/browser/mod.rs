@@ -1,9 +1,10 @@
-//! The session browser's model: which rows are listed and how they scroll. No
-//! terminal code lives here.
+//! The session browser. The model (which rows are listed, how they scroll) and the
+//! frame drawing take no terminal; only `app` runs the screen.
 
 mod layout;
 mod model;
 mod order;
+mod preview;
 mod select;
 mod view;
 mod window;
