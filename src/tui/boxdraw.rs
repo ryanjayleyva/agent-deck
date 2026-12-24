@@ -6,6 +6,8 @@ use crate::text::display_width;
 /// One horizontal rule of the box, without a newline. `left` and `right` are the
 /// corners, `title` is drawn bold at the left and `note` dim at the right.
 /// `box_inner` is the width between the corners.
+///
+/// A title that does not fit loses its start, as in the session browser.
 pub fn box_rule(
     style: &Style,
     box_inner: usize,
@@ -13,6 +15,36 @@ pub fn box_rule(
     right: char,
     title: &str,
     note: &str,
+) -> String {
+    rule(style, box_inner, left, right, title, note, Cut::Start)
+}
+
+/// Like [`box_rule`], but a title that does not fit loses its end, as in the picker.
+pub fn box_rule_keep_start(
+    style: &Style,
+    box_inner: usize,
+    left: char,
+    right: char,
+    title: &str,
+    note: &str,
+) -> String {
+    rule(style, box_inner, left, right, title, note, Cut::End)
+}
+
+/// Which part of a title that is too long is dropped.
+enum Cut {
+    Start,
+    End,
+}
+
+fn rule(
+    style: &Style,
+    box_inner: usize,
+    left: char,
+    right: char,
+    title: &str,
+    note: &str,
+    cut: Cut,
 ) -> String {
     let Style {
         bold, dim, reset, ..
@@ -27,15 +59,28 @@ pub fn box_rule(
     let mut title = title;
     let shortened;
     if width(title) > inner - 4 {
-        // A title that is too long loses its start.
-        while width(title) > inner - 5 {
-            let n = title.chars().next().map_or(0, char::len_utf8);
-            if n == 0 {
-                break;
+        match cut {
+            Cut::Start => {
+                while width(title) > inner - 5 {
+                    let n = title.chars().next().map_or(0, char::len_utf8);
+                    if n == 0 {
+                        break;
+                    }
+                    title = title.get(n..).unwrap_or("");
+                }
+                shortened = format!("…{title}");
             }
-            title = title.get(n..).unwrap_or("");
+            Cut::End => {
+                // zsh `title[1,n]` counts characters, and a negative n counts from the end.
+                let chars = title.chars().count() as i64;
+                let keep = match inner - 5 {
+                    n if n < 0 => (chars + n + 1).max(0),
+                    n => n.min(chars),
+                };
+                let kept: String = title.chars().take(keep as usize).collect();
+                shortened = format!("{kept}…");
+            }
         }
-        shortened = format!("…{title}");
         title = &shortened;
     }
     if !title.is_empty() {
