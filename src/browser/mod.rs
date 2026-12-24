@@ -5,6 +5,7 @@ mod layout;
 mod model;
 mod order;
 mod preview;
+mod render;
 mod select;
 mod view;
 mod window;
