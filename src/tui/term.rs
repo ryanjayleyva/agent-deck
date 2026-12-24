@@ -23,6 +23,8 @@ pub struct Terminal {
     /// Standard input without a buffer. `io::stdin()` reads ahead, and the bytes it
     /// took are lost at `exec`; what stays in the terminal reaches the agent.
     input: File,
+    /// One byte handed back by [`ByteSource::push_back`], served before the terminal.
+    pending: Option<u8>,
     /// Whether stdin is a terminal that was changed.
     tty: bool,
     /// The `stty -g` string to restore, `None` when nothing was changed or it was
@@ -75,6 +77,7 @@ impl Terminal {
         if !io::stdin().is_terminal() {
             return Ok(Terminal {
                 input,
+                pending: None,
                 tty: false,
                 saved,
                 signaled,
@@ -103,6 +106,7 @@ impl Terminal {
         write_out("\x1b[?25l");
         Ok(Terminal {
             input,
+            pending: None,
             tty: true,
             saved,
             signaled,
@@ -137,6 +141,9 @@ impl Terminal {
 
 impl ByteSource for Terminal {
     fn read_byte(&mut self, timeout: bool) -> io::Result<Option<u8>> {
+        if let Some(byte) = self.pending.take() {
+            return Ok(Some(byte));
+        }
         let mut buf = [0u8; 1];
         loop {
             if self.signaled() {
@@ -157,6 +164,10 @@ impl ByteSource for Terminal {
                 Err(e) => return Err(e),
             }
         }
+    }
+
+    fn push_back(&mut self, byte: u8) {
+        self.pending = Some(byte);
     }
 }
 

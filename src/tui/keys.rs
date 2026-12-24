@@ -21,6 +21,9 @@ pub trait ByteSource {
     /// true it waits only a short moment and gives `None`
     /// when nothing came. `None` without a timeout is the end of the input.
     fn read_byte(&mut self, timeout: bool) -> io::Result<Option<u8>>;
+
+    /// Hand one byte back: the next `read_byte` gives it again.
+    fn push_back(&mut self, byte: u8);
 }
 
 /// Read one key. `None` is the end of the input.
@@ -55,8 +58,7 @@ pub fn read_key(source: &mut impl ByteSource) -> io::Result<Option<Key>> {
     }))
 }
 
-/// The next character, as the shell's `read -k1` gives it. Only the first byte
-/// waits with `timeout`; the rest of a character is already on its way.
+/// The next character. Only the first byte waits as `timeout` says.
 fn next_char(source: &mut impl ByteSource, timeout: bool) -> io::Result<Option<char>> {
     let Some(first) = source.read_byte(timeout)? else {
         return Ok(None);
@@ -64,7 +66,9 @@ fn next_char(source: &mut impl ByteSource, timeout: bool) -> io::Result<Option<c
     Ok(Some(decode_char(source, first)?))
 }
 
-/// Decode the character starting with `first`; invalid input is U+FFFD.
+/// Decode the character starting with `first`; invalid input is U+FFFD. The shell's
+/// `read -k1` swallows the byte after a cut-short character; here that byte is
+/// handed back and becomes the next key.
 fn decode_char(source: &mut impl ByteSource, first: u8) -> io::Result<char> {
     let length = match first {
         0xc2..=0xdf => 2,
@@ -74,8 +78,13 @@ fn decode_char(source: &mut impl ByteSource, first: u8) -> io::Result<char> {
     };
     let mut bytes = vec![first];
     while bytes.len() < length {
-        match source.read_byte(false)? {
-            Some(byte) => bytes.push(byte),
+        // A terminal sends a whole character at once, so a gap means it was cut short.
+        match source.read_byte(true)? {
+            Some(byte @ 0x80..=0xbf) => bytes.push(byte),
+            Some(byte) => {
+                source.push_back(byte);
+                break;
+            }
             None => break,
         }
     }
@@ -90,16 +99,23 @@ mod tests {
     use super::*;
 
     /// Bytes to serve; `None` is a timeout, and the end of the list is the end of the input.
-    struct Fake<'a>(std::iter::Copied<std::slice::Iter<'a, Option<u8>>>);
+    struct Fake<'a>(
+        std::iter::Copied<std::slice::Iter<'a, Option<u8>>>,
+        Option<u8>,
+    );
 
     impl ByteSource for Fake<'_> {
         fn read_byte(&mut self, _timeout: bool) -> io::Result<Option<u8>> {
-            Ok(self.0.next().flatten())
+            Ok(self.1.take().or_else(|| self.0.next().flatten()))
+        }
+
+        fn push_back(&mut self, byte: u8) {
+            self.1 = Some(byte);
         }
     }
 
     fn keys(items: &[Option<u8>]) -> Vec<Key> {
-        let mut source = Fake(items.iter().copied());
+        let mut source = Fake(items.iter().copied(), None);
         let mut out = Vec::new();
         while let Some(key) = read_key(&mut source).unwrap() {
             out.push(key);
@@ -176,9 +192,46 @@ mod tests {
 
     #[test]
     fn invalid_utf8() {
-        assert_eq!(one(&[0x80]), [Key::Char('\u{fffd}')]);
-        assert_eq!(one(&[0xff, b'a']), [Key::Char('\u{fffd}'), Key::Char('a')]);
-        assert_eq!(one(&[0xe2, 0x82]), [Key::Char('\u{fffd}')]);
-        assert_eq!(one(&[0xc3, b'a']), [Key::Char('\u{fffd}')]);
+        for lead in [0x80, 0xbf, 0xc0, 0xc1, 0xf5, 0xff] {
+            assert_eq!(one(&[lead]), [Key::Char('\u{fffd}')]);
+            assert_eq!(one(&[lead, b'a']), [Key::Char('\u{fffd}'), Key::Char('a')]);
+        }
+    }
+
+    #[test]
+    fn a_cut_short_character_does_not_swallow_the_next_key() {
+        let broken: [&[u8]; 6] = [
+            &[0xc3, b'a'],
+            &[0xe2, 0x82, b'a'],
+            &[0xf0, 0x9f, 0xa6, b'a'],
+            &[0xe0, 0x80, b'a'],
+            &[0xed, 0xa0, 0x80, b'a'],
+            &[0xf4, 0x90, 0x80, 0x80, b'a'],
+        ];
+        for bytes in broken {
+            assert_eq!(
+                one(bytes),
+                [Key::Char('\u{fffd}'), Key::Char('a')],
+                "{bytes:x?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cut_short_character_ends_at_a_pause() {
+        let mut input = bytes(&[0xe2, 0x82]);
+        input.push(None);
+        input.extend(bytes(b"a"));
+        assert_eq!(keys(&input), [Key::Char('\u{fffd}'), Key::Char('a')]);
+    }
+
+    #[test]
+    fn the_byte_after_a_cut_short_character_starts_the_next_key() {
+        assert_eq!(one(b"\xe2\x1b[A"), [Key::Char('\u{fffd}'), Key::Up]);
+        assert_eq!(one(b"\xe2\x1b"), [Key::Char('\u{fffd}'), Key::Escape]);
+        assert_eq!(
+            one(b"\xc3\xe2\x82\xac"),
+            [Key::Char('\u{fffd}'), Key::Char('\u{20ac}')]
+        );
     }
 }
