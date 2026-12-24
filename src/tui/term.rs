@@ -2,18 +2,27 @@
 
 use std::io::{self, IsTerminal, Read, Write};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
 
 use super::keys::ByteSource;
 
+/// How long the program gets to notice a signal and exit by itself. After that the
+/// signal thread restores the terminal and exits, so a program stuck in a slow
+/// call (a hung clipboard tool) can still be stopped.
+const SIGNAL_GRACE: Duration = Duration::from_millis(500);
+
 /// Holds the terminal in cbreak mode until it is restored or dropped.
 pub struct Terminal {
-    /// The `stty -g` string to restore, `None` when nothing was changed.
-    saved: Option<String>,
+    /// Whether stdin is a terminal that was changed.
+    tty: bool,
+    /// The `stty -g` string to restore, `None` when nothing was changed or it was
+    /// restored already. The signal thread restores it too.
+    saved: Arc<Mutex<Option<String>>>,
     /// Set when HUP, INT or TERM arrives while the terminal is held.
     signaled: Arc<AtomicBool>,
 }
@@ -37,33 +46,57 @@ fn write_out(s: &str) {
     let _ = out.flush();
 }
 
+/// Put the terminal back as saved, once, and show the cursor.
+fn restore_saved(saved: &Mutex<Option<String>>) {
+    let Ok(mut saved) = saved.lock() else { return };
+    if let Some(modes) = saved.take() {
+        let _ = stty(&[&modes]);
+        write_out("\x1b[?25h");
+    }
+}
+
 impl Terminal {
     /// Turn off echo and line buffering and hide the cursor. When stdin is not a
     /// terminal nothing is changed and reads block until the input ends. On a
     /// terminal, HUP, INT and TERM no longer stop the program: reads give the end
     /// of the input and [`Terminal::signaled`] is true, so the program can restore
-    /// the terminal and exit like the shell launcher's traps did.
+    /// the terminal and exit like the shell launcher's traps did. If it does not
+    /// exit within half a second, the terminal is restored and the process exits
+    /// with 1 anyway.
     pub fn enter() -> io::Result<Terminal> {
         let signaled = Arc::new(AtomicBool::new(false));
+        let saved = Arc::new(Mutex::new(None));
         if !io::stdin().is_terminal() {
             return Ok(Terminal {
-                saved: None,
+                tty: false,
+                saved,
                 signaled,
             });
         }
-        for signal in [SIGHUP, SIGINT, SIGTERM] {
-            signal_hook::flag::register(signal, Arc::clone(&signaled))?;
-        }
-        let saved = stty(&["-g"])?;
+        let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
+        let (flag, modes) = (Arc::clone(&signaled), Arc::clone(&saved));
+        std::thread::spawn(move || {
+            if signals.forever().next().is_some() {
+                flag.store(true, Ordering::Relaxed);
+                std::thread::sleep(SIGNAL_GRACE);
+                restore_saved(&modes);
+                std::process::exit(1);
+            }
+        });
+        let before = stty(&["-g"])?;
         // `min 0 time 1` is the escape timeout: a read gives up after 100 ms.
         let set = stty(&["-icanon", "-echo", "-isig", "min", "0", "time", "1"]);
         if let Err(e) = set {
-            let _ = stty(&[&saved]);
+            let _ = stty(&[&before]);
             return Err(e);
+        }
+        if let Ok(mut slot) = saved.lock() {
+            *slot = Some(before);
         }
         write_out("\x1b[?25l");
         Ok(Terminal {
-            saved: Some(saved),
+            tty: true,
+            saved,
             signaled,
         })
     }
@@ -90,10 +123,7 @@ impl Terminal {
     /// Put the terminal back as it was and show the cursor. Safe to call twice.
     /// Call it before `exec`, because `Drop` does not run then.
     pub fn restore(&mut self) {
-        if let Some(saved) = self.saved.take() {
-            let _ = stty(&[&saved]);
-            write_out("\x1b[?25h");
-        }
+        restore_saved(&self.saved);
     }
 }
 
@@ -107,7 +137,7 @@ impl ByteSource for Terminal {
             let started = Instant::now();
             match io::stdin().read(&mut buf) {
                 Ok(1) => return Ok(Some(buf[0])),
-                Ok(_) if self.saved.is_some() => {
+                Ok(_) if self.tty => {
                     // A real timeout takes the full tenth of a second. A read that
                     // returns at once is a hangup, so the input has ended.
                     if timeout || started.elapsed() < Duration::from_millis(50) {
