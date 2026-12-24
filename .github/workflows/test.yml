@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: ${{ matrix.os }}
@@ -50,14 +53,62 @@ jobs:
   rust:
     name: rust
     runs-on: macos-latest
+    env:
+      # The differential tests compare against the frozen shell launcher. `CI` is set by
+      # GitHub, and the tests fail instead of skipping when this checkout is missing.
+      AGENT_DECK_SHELL_DIR: ${{ github.workspace }}/shell
     steps:
       - uses: actions/checkout@v5
+
+      - name: Check out the shell launcher (shell-final)
+        uses: actions/checkout@v5
+        with:
+          ref: shell-final
+          path: shell
+
+      - name: Check the tools the differential tests use
+        run: |
+          git -C shell describe --tags --exact-match
+          for tool in zsh jq sqlite3; do
+            command -v "$tool" || { echo "missing $tool"; exit 1; }
+          done
+          zsh --version
+          jq --version
+          sqlite3 --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
 
       - name: Check formatting
         run: cargo fmt --check
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Test
-        run: cargo test
+      - name: Test (debug)
+        shell: bash
+        run: cargo test --locked -- --nocapture 2>&1 | tee test.log
+
+      - name: Check that the differential tests really compared with the shell
+        shell: bash
+        run: |
+          compared=$(grep -c '^shell-oracle: ' test.log || true)
+          skipped=$(grep -c '^SKIPPED' test.log || true)
+          echo "comparisons: $compared, skipped: $skipped"
+          test "$skipped" -eq 0
+          test "$compared" -ge 80
+
+      - name: Test (release)
+        run: cargo test --release --locked
+
+      - name: Audit and policy
+        run: |
+          brew install cargo-audit cargo-deny
+          cargo audit
+          cargo deny --locked check
