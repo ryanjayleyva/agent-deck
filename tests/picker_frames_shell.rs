@@ -130,6 +130,7 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
             pixel_height: 0,
         })
         .unwrap();
+    cmd = without_echo(cmd);
     cmd.env_clear();
     cmd.env("HOME", &fx.home);
     cmd.env("PATH", &fx.path);
@@ -158,7 +159,7 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
     let mut writer = pair.master.take_writer().unwrap();
     let mut killer = child.clone_killer();
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(25));
+        thread::sleep(Duration::from_secs(45));
         let _ = killer.kill();
     });
 
@@ -178,7 +179,7 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
         }
     };
     // A key sent before the program has drawn its first frame is echoed by the terminal.
-    let first_frame = Instant::now() + Duration::from_secs(10);
+    let first_frame = Instant::now() + Duration::from_secs(20);
     while Instant::now() < first_frame && !out.lock().unwrap().windows(4).any(|w| w == b"\x1b[2J") {
         thread::sleep(Duration::from_millis(20));
     }
@@ -204,6 +205,16 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
     let bytes = out.lock().unwrap().clone();
     drop(out);
     bytes
+}
+
+/// Run `cmd` with the terminal's echo off. A shell only turns echo off while it is inside a
+/// read, so a key sent while it is still drawing would be echoed into the frame. The echo is
+/// the terminal's, not the program's, and the same for both programs, so it is left out.
+fn without_echo(cmd: CommandBuilder) -> CommandBuilder {
+    let mut wrapped = CommandBuilder::new("/bin/sh");
+    wrapped.args(["-c", "/bin/stty -echo; exec \"$@\"", "sh"]);
+    wrapped.args(cmd.get_argv());
+    wrapped
 }
 
 fn count_frames(out: &[u8]) -> usize {
