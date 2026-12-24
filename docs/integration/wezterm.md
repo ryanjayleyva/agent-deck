@@ -67,7 +67,7 @@ The picker runs `exec` on the agent you choose, so the pane (or tab) then become
 ## Differences from the Rex setup
 
 - WezTerm has no popup or floating pane (see below), so the Rex popup chord becomes a new tab.
-- Plain `y`, `u`, `[` after the leader instead of Rex's `shift+y`, `shift+u`, `shift+[`: the docs do not say whether `key = 'y'` with `SHIFT` and `key = 'Y'` are the same press, so the snippet avoids it.
+- Plain `y`, `u`, `[` after the leader instead of Rex's `shift+3`, `shift+2`, `shift+1`: the docs do not say whether `key = 'y'` with `SHIFT` and `key = 'Y'` are the same press, so the snippet avoids it.
 - No `--config` flag: the picker uses its default agents file. Add `'--config', '/path/agents.conf'` to the args to use your own.
 
 ## What was checked against the docs
