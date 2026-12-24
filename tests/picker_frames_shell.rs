@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{CommandBuilder, PtySize};
 
 /// How long the output must stay unchanged before the next key is sent.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -122,14 +122,12 @@ struct Job {
 
 /// Start `cmd` in a pty of the given size, send each key and wait for the output to settle.
 fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
-    let pair = native_pty_system()
-        .openpty(PtySize {
-            rows: job.size.1,
-            cols: job.size.0,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .unwrap();
+    let pair = common::open_pty(PtySize {
+        rows: job.size.1,
+        cols: job.size.0,
+        pixel_width: 0,
+        pixel_height: 0,
+    });
     cmd = without_echo(cmd);
     cmd.env_clear();
     cmd.env("HOME", &fx.home);
