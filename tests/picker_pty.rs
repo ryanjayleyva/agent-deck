@@ -1,0 +1,368 @@
+//! The `agent-deck pick` screen in a real pty, with stub agents that report how they ran.
+
+use std::io::{Read, Write};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+
+const EXE: &str = env!("CARGO_BIN_EXE_agent-deck");
+const SHOW_CURSOR: &str = "\x1b[?25h";
+const LAUNCH_RESET: &str = "\x1b[?25h\x1b[2J\x1b[H";
+
+/// A temp dir with a HOME, a PATH holding stub agents `alpha` and `beta` (but not
+/// `gamma`) and stty, and an agents.conf listing the three.
+struct Fixture {
+    dir: tempfile::TempDir,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for name in ["alpha", "beta"] {
+            let stub = bin.join(name);
+            std::fs::write(&stub, "#!/bin/sh\necho \"AGENT-RAN [$*] $$\"\nexit 7\n").unwrap();
+            std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // The terminal layer runs stty from PATH.
+        symlink("/bin/stty", bin.join("stty")).unwrap();
+        std::fs::create_dir_all(dir.path().join("home/project")).unwrap();
+        std::fs::write(
+            dir.path().join("agents.conf"),
+            "Alpha|alpha|https://example.com/alpha|The first one\n\
+             Beta|beta|https://example.com/beta\n\
+             Gamma|gamma|https://example.com/gamma\n",
+        )
+        .unwrap();
+        Self { dir }
+    }
+
+    fn home(&self) -> PathBuf {
+        self.dir.path().join("home")
+    }
+
+    fn conf(&self) -> PathBuf {
+        self.dir.path().join("agents.conf")
+    }
+
+    fn state_file(&self) -> PathBuf {
+        self.dir.path().join("state/agent-deck/last")
+    }
+
+    fn command(&self) -> CommandBuilder {
+        let mut cmd = CommandBuilder::new(EXE);
+        cmd.args(["pick", "--config"]);
+        cmd.arg(self.conf());
+        cmd.env_clear();
+        cmd.env("HOME", self.home());
+        cmd.env("PATH", self.dir.path().join("bin"));
+        cmd.env("XDG_STATE_HOME", self.dir.path().join("state"));
+        cmd.env("TERM", "xterm-256color");
+        cmd.cwd(self.home());
+        cmd
+    }
+}
+
+struct Run {
+    out: Arc<Mutex<Vec<u8>>>,
+    writer: Box<dyn Write + Send>,
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+    master: Box<dyn portable_pty::MasterPty + Send>,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Run {
+    /// Start `cmd` in a 100x30 pty and wait for the first frame.
+    fn start(cmd: CommandBuilder) -> Self {
+        let size = PtySize {
+            rows: 30,
+            cols: 100,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let pair = native_pty_system().openpty(size).unwrap();
+        let child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let sink = out.clone();
+        thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                sink.lock().unwrap().extend_from_slice(&buf[..n]);
+            }
+        });
+        let writer = pair.master.take_writer().unwrap();
+        let mut killer = child.clone_killer();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(10));
+            let _ = killer.kill();
+        });
+        let run = Self {
+            out,
+            writer,
+            child,
+            master: pair.master,
+        };
+        run.wait_for("Alpha");
+        run
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.out.lock().unwrap()).into_owned()
+    }
+
+    fn wait_for(&self, needle: &str) {
+        let end = Instant::now() + Duration::from_secs(8);
+        while !self.text().contains(needle) {
+            assert!(
+                Instant::now() < end,
+                "never saw {needle:?} in {:?}",
+                self.text()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn send(&mut self, bytes: &[u8]) {
+        self.writer.write_all(bytes).unwrap();
+        self.writer.flush().unwrap();
+    }
+
+    fn pid(&self) -> u32 {
+        self.child.process_id().unwrap()
+    }
+
+    /// Whether the pty has the modes of a fresh pty.
+    fn modes_are_default(&self) -> bool {
+        let size = PtySize {
+            rows: 30,
+            cols: 100,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let fresh = native_pty_system()
+            .openpty(size)
+            .unwrap()
+            .master
+            .get_termios();
+        fresh.is_some() && fresh == self.master.get_termios()
+    }
+
+    /// Wait for the exit and check the code.
+    fn exit_code(&mut self) -> u32 {
+        self.child.wait().unwrap().exit_code()
+    }
+
+    /// Wait for the exit, then check the code, that the cursor is shown last and
+    /// that the terminal modes are back.
+    fn finish_restored(&mut self, code: u32) {
+        assert_eq!(self.exit_code(), code, "output {:?}", self.text());
+        // The reader thread may still be copying the last bytes.
+        for _ in 0..50 {
+            if self.text().ends_with(SHOW_CURSOR) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            self.text().ends_with(SHOW_CURSOR),
+            "output {:?}",
+            self.text()
+        );
+        assert!(self.modes_are_default(), "terminal modes not restored");
+    }
+
+    /// The picker exec'd a stub: same pid, exit 7, no arguments, reset sequence first.
+    fn assert_launched(&mut self, fixture: &Fixture, name: &str) {
+        let pid = self.pid();
+        assert_eq!(self.exit_code(), 7, "output {:?}", self.text());
+        let marker = format!("AGENT-RAN [] {pid}");
+        for _ in 0..50 {
+            if self.text().contains(&marker) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let text = self.text();
+        let reset = text.rfind(LAUNCH_RESET).expect("no reset sequence");
+        assert!(text[reset..].contains(&marker), "output {text:?}");
+        assert_eq!(
+            std::fs::read_to_string(fixture.state_file()).unwrap(),
+            format!("{name}\n")
+        );
+    }
+}
+
+/// Run `agent-deck` with `args` and a piped stdin that is already closed.
+fn run_piped(fixture: &Fixture, args: &[&str]) -> std::process::Output {
+    let child = Command::new(EXE)
+        .args(args)
+        .env_clear()
+        .env("HOME", fixture.home())
+        .env("PATH", fixture.dir.path().join("bin"))
+        .env("XDG_STATE_HOME", fixture.dir.path().join("state"))
+        .current_dir(fixture.home())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    // Watchdog: a hung run is killed after 10 seconds.
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(10));
+        let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
+    });
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn a_number_key_launches_the_agent_in_place() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"1");
+    run.assert_launched(&fixture, "Alpha");
+}
+
+#[test]
+fn the_second_number_launches_the_second_agent() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"2");
+    run.assert_launched(&fixture, "Beta");
+}
+
+#[test]
+fn enter_launches_the_selected_agent() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"j\r");
+    run.assert_launched(&fixture, "Beta");
+}
+
+#[test]
+fn enter_on_a_missing_agent_shows_a_message_and_keeps_running() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    // Tab shows the agents that are not installed; Alpha, Beta, then Gamma.
+    run.send(b"\tjj\r");
+    run.wait_for("Gamma is not installed.");
+    thread::sleep(Duration::from_millis(200));
+    assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
+    assert!(!fixture.state_file().exists());
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
+fn a_number_key_without_an_agent_does_nothing() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"7");
+    thread::sleep(Duration::from_millis(300));
+    assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
+    assert!(!fixture.state_file().exists());
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
+fn a_filter_picks_the_agent_to_launch() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"/bet");
+    thread::sleep(Duration::from_millis(200));
+    run.send(b"\r");
+    run.assert_launched(&fixture, "Beta");
+}
+
+#[test]
+fn the_end_of_input_exits_zero_after_a_frame() {
+    let fixture = Fixture::new();
+    let conf = fixture.conf();
+    let out = run_piped(&fixture, &["pick", "--config", conf.to_str().unwrap()]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "stdout {stdout:?}");
+    assert!(stdout.contains("Alpha"), "stdout {stdout:?}");
+}
+
+#[test]
+fn an_unreadable_config_is_an_error() {
+    let fixture = Fixture::new();
+    let missing = fixture.dir.path().join("missing.conf");
+    let out = run_piped(&fixture, &["pick", "--config", missing.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim_end(),
+        format!("agent-deck: cannot read agents file: {}", missing.display())
+    );
+}
+
+#[test]
+fn a_config_without_agents_is_an_error() {
+    let fixture = Fixture::new();
+    let empty = fixture.dir.path().join("empty.conf");
+    std::fs::write(&empty, "# nothing here\nbroken line\n").unwrap();
+    let out = run_piped(&fixture, &["pick", "--config", empty.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim_end(),
+        format!("agent-deck: no valid agents in {}", empty.display())
+    );
+}
+
+#[test]
+fn an_unknown_argument_prints_the_usage() {
+    let fixture = Fixture::new();
+    let out = run_piped(&fixture, &["pick", "--bogus"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim_end(),
+        "usage: agent-deck pick [--config <path>]"
+    );
+}
+
+#[test]
+fn a_signal_exits_one_and_restores_the_terminal() {
+    for signal in ["HUP", "INT", "TERM"] {
+        let fixture = Fixture::new();
+        let mut run = Run::start(fixture.command());
+        let status = Command::new("kill")
+            .args([format!("-{signal}"), run.pid().to_string()])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        run.finish_restored(1);
+    }
+}
+
+#[test]
+fn the_launch_directory_is_shortened_under_home() {
+    let fixture = Fixture::new();
+    let mut cmd = fixture.command();
+    let project = fixture.home().join("project");
+    cmd.cwd(&project);
+    cmd.env("HOME", fixture.home());
+    cmd.env("PWD", &project);
+    let mut run = Run::start(cmd);
+    run.wait_for("~/project");
+    assert!(run.text().contains("Launch in"), "output {:?}", run.text());
+    run.send(&[3]);
+    run.finish_restored(1);
+}
