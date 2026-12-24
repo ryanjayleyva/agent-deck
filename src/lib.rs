@@ -7,6 +7,7 @@ pub mod error;
 pub mod handoff;
 pub mod naming;
 pub mod opencode;
+pub mod picker;
 pub mod sessions;
 pub mod text;
 pub mod tui;
