@@ -40,11 +40,13 @@ fn set_age(path: &Path, seconds: u64) {
     file.set_modified(when).unwrap();
 }
 
-/// Age in seconds of the k-th newest session, in the middle of its bucket.
+/// Age in seconds of the k-th newest session, in the middle of its bucket. Both programs read
+/// the clock themselves while the test runs for a minute or so, so the buckets are hours and
+/// days, where half an hour of drift changes nothing. Minute buckets are compared with a
+/// fixed clock in text_shell.rs.
 fn age(k: u64) -> u64 {
     match k {
-        0..=2 => k * 600 + 330,
-        3..=12 => (k - 3) * 3600 + 5400,
+        0..=12 => k * 3600 + 5400,
         _ => (k - 13) * 86400 + 129_600,
     }
 }
