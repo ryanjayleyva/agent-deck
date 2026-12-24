@@ -106,7 +106,12 @@ fn launch(
     let Some(agent) = picker.selected.and_then(|i| picker.agents.get(i)) else {
         return Ok(());
     };
-    let Some(binary) = &agent.binary else {
+    // The path found now is the one that runs, whatever PATH holds when exec looks again.
+    let Some((binary, path)) = agent
+        .binary
+        .as_ref()
+        .and_then(|b| env.find_executable(b).map(|p| (b, p)))
+    else {
         state.message = format!("{} is not installed.", agent.def.name);
         return Ok(());
     };
@@ -114,25 +119,10 @@ fn launch(
     terminal.restore();
     print!("\x1b[?25h\x1b[2J\x1b[H");
     std::io::stdout().flush()?;
-    let err = Command::new(binary).env("PWD", cwd).exec();
+    let err = Command::new(path).arg0(binary).env("PWD", cwd).exec();
     Err(Error::Failed(format!(
         "agent-deck: cannot run {binary}: {err}"
     )))
-}
-
-/// `$PWD` when it names the current directory, else the real one (zsh does the same
-/// at startup, so a stale `PWD` from the caller is never shown or passed on).
-fn working_directory(env: &Env) -> Result<String> {
-    use std::os::unix::fs::MetadataExt;
-    let real = std::env::current_dir()?;
-    let same = |p: &str| {
-        let (a, b) = (std::fs::metadata(p), std::fs::metadata(&real));
-        matches!((a, b), (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino()))
-    };
-    Ok(match env.get("PWD").and_then(|p| p.to_str()) {
-        Some(pwd) if same(pwd) => pwd.to_string(),
-        _ => real.to_string_lossy().into_owned(),
-    })
 }
 
 /// Run the picker: `args` are the arguments after `pick` (`--config <path>`).
@@ -155,7 +145,7 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
     if config.skipped > 0 {
         state.message = format!("Skipped {} malformed line(s) in {source}", config.skipped);
     }
-    let cwd = working_directory(env)?;
+    let cwd = env.working_directory()?;
     let home = env.get("HOME").and_then(|h| h.to_str());
     let truecolor = matches!(
         env.get("COLORTERM").and_then(|c| c.to_str()),
