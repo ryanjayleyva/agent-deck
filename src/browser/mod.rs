@@ -1,6 +1,7 @@
 //! The session browser. The model (which rows are listed, how they scroll) and the
 //! frame drawing take no terminal; only `app` runs the screen.
 
+mod app;
 mod layout;
 mod model;
 mod order;
@@ -10,6 +11,7 @@ mod select;
 mod view;
 mod window;
 
+pub use app::run;
 pub use layout::{Layout, plan_layout};
 pub use model::{Browser, BrowserSession, Project, project_folder_for};
 pub use window::{Window, plan_window};
