@@ -23,12 +23,17 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_clipboard("/bin/cat >\"$HOME/clipboard\"")
+    }
+
+    /// A fixture whose `pbcopy` stub runs `script`. The default one keeps what it was
+    /// given, so a test can see what was copied.
+    fn with_clipboard(script: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        // The stub keeps what it was given, so a test can see what was copied.
         let stub = bin.join("pbcopy");
-        std::fs::write(&stub, "#!/bin/sh\n/bin/cat >\"$HOME/clipboard\"\n").unwrap();
+        std::fs::write(&stub, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         // The terminal layer runs stty from PATH.
         symlink("/bin/stty", bin.join("stty")).unwrap();
@@ -367,4 +372,22 @@ fn a_signal_exits_one_and_shows_the_cursor() {
         assert!(status.success());
         run.finish(1);
     }
+}
+
+#[test]
+fn a_signal_stops_a_copy_that_hangs() {
+    // The clipboard tool sleeps, so the browser is stuck in the copy when the signal comes.
+    let fixture = Fixture::with_clipboard("/bin/sleep 5");
+    fixture.claude_session();
+    let mut run = Run::start(&fixture);
+    run.wait_for("Fixture claude title");
+    run.send(b"\r");
+    thread::sleep(Duration::from_millis(300));
+    let pid = run.child.process_id().unwrap();
+    let status = Command::new("kill")
+        .args(["-TERM".to_string(), pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    run.finish(1);
 }
