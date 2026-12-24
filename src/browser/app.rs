@@ -200,10 +200,16 @@ fn copy_selected(browser: &Browser, env: &Env) -> (String, bool) {
         let message = "This session's file name has control characters in it.";
         return (message.to_string(), false);
     }
-    clipboard::copy(env, &prompt);
+    let copied = clipboard::copy(env, &prompt);
     // Nothing to report if the terminal is gone; the next frame fails the same way.
     let _ = std::io::stdout().write_all(osc52(&prompt).as_bytes());
-    ("Copied to the clipboard".to_string(), true)
+    // The terminal is asked to copy too, but whether it does cannot be seen.
+    let message = if copied {
+        "Copied to the clipboard"
+    } else {
+        "No clipboard tool worked, asked the terminal to copy"
+    };
+    (message.to_string(), true)
 }
 
 /// Run the browser on the terminal and return the exit code: 0 when you quit, 1 when
