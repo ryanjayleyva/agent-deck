@@ -4,6 +4,7 @@ pub mod browser;
 pub mod clipboard;
 pub mod env;
 pub mod error;
+mod fsutil;
 pub mod handoff;
 pub mod naming;
 pub mod opencode;
