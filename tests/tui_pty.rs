@@ -155,6 +155,24 @@ fn keys_are_named() {
     run.finish(0);
 }
 
+#[test]
+fn a_resize_is_reported_once_per_change() {
+    let mut run = start();
+    for (rows, cols) in [(20, 60), (30, 90)] {
+        run.master
+            .resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
+        run.wait_for(&format!("size {rows}x{cols}"));
+    }
+    run.send(b"q");
+    run.finish(0);
+}
+
 /// Send `signal` to the program and expect it to restore the terminal and exit 1.
 fn signal_exits_one(signal: &str) {
     let run = start();

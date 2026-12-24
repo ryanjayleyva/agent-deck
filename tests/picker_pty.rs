@@ -487,3 +487,69 @@ fn a_character_cut_short_by_a_pause_does_not_wait_for_the_next_key() {
     run.send(b"2");
     run.assert_launched(&fixture, "Beta");
 }
+
+impl Run {
+    /// What the program wrote after the first `seen` bytes.
+    fn text_after(&self, seen: usize) -> String {
+        String::from_utf8_lossy(&self.out.lock().unwrap()[seen..]).into_owned()
+    }
+
+    fn bytes_seen(&self) -> usize {
+        self.out.lock().unwrap().len()
+    }
+
+    /// Make the window 20 rows by 60 columns, as a person dragging it would.
+    fn resize_small(&self) {
+        self.master
+            .resize(PtySize {
+                rows: 20,
+                cols: 60,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
+    }
+
+    /// Wait until what came after `seen` has `needle`.
+    fn wait_after(&self, seen: usize, needle: &str) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while !self.text_after(seen).contains(needle) {
+            assert!(
+                Instant::now() < end,
+                "never saw {needle:?} in {:?}",
+                self.text_after(seen)
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[test]
+fn a_resize_redraws_at_the_new_size_without_a_key() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    let seen = run.bytes_seen();
+    run.resize_small();
+    // Nothing was typed, yet a frame as wide as the new window arrives.
+    run.wait_after(seen, &"─".repeat(40));
+    assert!(!run.text_after(seen).contains(&"─".repeat(90)));
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
+fn a_resize_keeps_the_message_and_the_picker_working() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"\tjj\r");
+    run.wait_for("Gamma is not installed.");
+    let seen = run.bytes_seen();
+    run.resize_small();
+    run.wait_after(seen, "Gamma is not installed.");
+    // The picker still takes keys after the redraw.
+    let seen = run.bytes_seen();
+    run.send(b"\x1b[A");
+    run.wait_after(seen, "\x1b[2J");
+    run.send(&[3]);
+    run.finish_restored(1);
+}
