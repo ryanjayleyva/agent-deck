@@ -209,10 +209,7 @@ fn copy_selected(browser: &Browser, env: &Env) -> (String, bool) {
 /// Run the browser on the terminal and return the exit code: 0 when you quit, 1 when
 /// there are no sessions or you press Ctrl-C.
 pub fn run(env: &Env) -> Result<i32> {
-    let cwd = match env.get("PWD").and_then(|p| p.to_str()) {
-        Some(pwd) => pwd.to_string(),
-        None => std::env::current_dir()?.to_string_lossy().into_owned(),
-    };
+    let cwd = env.working_directory()?;
     let mut browser = load(env, &cwd);
     let style = Style::from_env(env);
     let mut terminal = Terminal::enter()?;

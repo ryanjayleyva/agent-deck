@@ -5,6 +5,8 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use crate::error::{Error, Result};
+
 /// Environment variables as seen at startup. An empty value counts as unset.
 #[derive(Debug, Default, Clone)]
 pub struct Env {
@@ -43,6 +45,26 @@ impl Env {
             .filter(|d| !d.as_os_str().is_empty())
             .map(|d| d.join(name))
             .find(|p| is_executable(p))
+    }
+
+    /// The current directory as the user sees it. `$PWD` is used only when it is the same
+    /// directory as the real one, so a stale value from the caller is never shown or passed
+    /// on (zsh does the same at startup).
+    pub fn working_directory(&self) -> Result<String> {
+        use std::os::unix::fs::MetadataExt;
+        let real = std::env::current_dir().map_err(|e| {
+            Error::Failed(format!(
+                "agent-deck: cannot read the current directory: {e}"
+            ))
+        })?;
+        let same = |p: &str| {
+            let (a, b) = (std::fs::metadata(p), std::fs::metadata(&real));
+            matches!((a, b), (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino()))
+        };
+        Ok(match self.get("PWD").and_then(|p| p.to_str()) {
+            Some(pwd) if Path::new(pwd).is_absolute() && same(pwd) => pwd.to_string(),
+            _ => real.to_string_lossy().into_owned(),
+        })
     }
 
     /// Value of `key`, or `None` when it is unset or empty.
@@ -85,5 +107,25 @@ mod tests {
         assert!(Env::default().find_executable("sh").is_some());
         let set = Env::from_pairs([("PATH", "/nonexistent:")]);
         assert_eq!(set.find_executable("sh"), None);
+    }
+
+    #[test]
+    fn pwd_is_used_only_when_it_is_the_real_current_directory() {
+        let real = std::env::current_dir().unwrap();
+        // A second name for the same directory is kept, as a shell keeps it.
+        let tmp = tempfile::tempdir().unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let env = Env::from_pairs([("PWD", link.as_os_str())]);
+        assert_eq!(env.working_directory().unwrap(), link.to_string_lossy());
+        // A stale, missing, empty or different PWD is replaced by the real directory.
+        for pwd in [Some("/no/such/place"), Some("/"), Some(""), Some("."), None] {
+            let env = Env::from_pairs(pwd.map(|p| ("PWD", p)));
+            assert_eq!(
+                env.working_directory().unwrap(),
+                real.to_string_lossy(),
+                "PWD {pwd:?}"
+            );
+        }
     }
 }
