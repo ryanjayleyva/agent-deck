@@ -1,6 +1,8 @@
 //! Compares the session readers with the shell launcher's readers. Skipped unless
 //! `AGENT_DECK_SHELL_DIR` points at a checkout of the `shell-final` tag.
 
+mod common;
+
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -45,7 +47,7 @@ fn shell(root: &Path, home: &Path, name: &str, body: &str) -> String {
 }
 
 fn shell_root() -> Option<PathBuf> {
-    std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from)
+    common::shell_dir()
 }
 
 fn env_for(home: &Path) -> Env {

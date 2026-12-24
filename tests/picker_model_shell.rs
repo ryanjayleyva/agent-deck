@@ -2,6 +2,8 @@
 //! (load_agents, count_groups, build_view, select_first_listed and the operations).
 //! Skipped unless `AGENT_DECK_SHELL_DIR` points at a checkout of the `shell-final` tag.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -25,7 +27,7 @@ const FUNCTIONS: [&str; 11] = [
 ];
 
 fn shell_root() -> Option<PathBuf> {
-    std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from)
+    common::shell_dir()
 }
 
 /// Single-quote `s` for zsh.

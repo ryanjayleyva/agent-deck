@@ -1,6 +1,8 @@
 //! Compares `box_rule`, `Style::key_hint` and the style constants with the shell
 //! launcher. Skipped unless `AGENT_DECK_SHELL_DIR` points at a checkout of it.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -105,7 +107,7 @@ fn cases() -> Vec<(usize, char, char, String, String)> {
 }
 
 fn check_rules(color: bool) {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR") else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let root = root.to_str().expect("utf-8 path");
@@ -148,7 +150,7 @@ fn box_rule_matches_shell_without_color() {
 }
 
 fn check_style(color: bool) {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR") else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let root = root.to_str().expect("utf-8 path");

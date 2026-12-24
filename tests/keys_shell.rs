@@ -1,9 +1,10 @@
 //! Compares `read_key` with the shell launcher's `read_key`. Skipped unless
 //! `AGENT_DECK_SHELL_DIR` points at the shell launcher checkout.
 
+mod common;
+
 use std::collections::VecDeque;
 use std::io::{self, Write};
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use agent_deck::tui::keys::{ByteSource, Key, read_key};
@@ -106,7 +107,7 @@ fn cases() -> Vec<Vec<u8>> {
 
 #[test]
 fn read_key_matches_shell() {
-    let Some(root) = std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from) else {
+    let Some(root) = common::shell_dir() else {
         return;
     };
     let cases = cases();

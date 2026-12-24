@@ -1,6 +1,8 @@
 //! Compares the text helpers with the shell launcher's. Skipped unless
 //! `AGENT_DECK_SHELL_DIR` points at a checkout of the shell launcher.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -103,7 +105,7 @@ fn shell(root: &str, name: &str, input: &str, body: &str) -> Vec<String> {
 }
 
 fn root() -> Option<String> {
-    std::env::var("AGENT_DECK_SHELL_DIR").ok()
+    common::shell_dir().map(|p| p.to_string_lossy().into_owned())
 }
 
 #[test]

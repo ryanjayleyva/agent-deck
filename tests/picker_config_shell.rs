@@ -1,6 +1,8 @@
 //! Compares the picker config parser with the shell launcher's `load_agents`.
 //! Skipped unless `AGENT_DECK_SHELL_DIR` points at the agent-deck-shell checkout.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -10,7 +12,7 @@ use agent_deck::env::Env;
 use agent_deck::picker::{EMBEDDED_CONFIG, installed_binary, parse};
 
 fn shell_root() -> Option<PathBuf> {
-    std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from)
+    common::shell_dir()
 }
 
 /// Binaries that exist (executable) in the stub PATH folder.
