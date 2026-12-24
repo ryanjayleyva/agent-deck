@@ -4,8 +4,9 @@
 --   require("rex-agent-launcher").setup()
 --   require("rex-agent-launcher").setup({ popup_key = "ctrl+a>shift+y", pane_key = "ctrl+a>shift+u" })
 --
--- A third chord opens a browser of your Claude Code or Pi sessions in a pane on
--- the left: space previews one and enter copies a prompt that points an agent at it.
+-- Needs the agent-deck binary (see docs/integration/rex.md). A third chord opens
+-- a browser of your Claude Code or Pi sessions in a pane on the left: space
+-- previews one and enter copies a prompt that points an agent at it.
 --
 -- Options (all optional):
 --   popup_key chord that opens the picker in a popup, or false to skip binding.
@@ -23,34 +24,37 @@
 --             Default: agents.conf shipped with this repo
 --   bounds    popup size as { x, y, width, height } fractions.
 --             Default { 0.1, 0.1, 0.8, 0.8 }
+--   bin       path to the agent-deck binary. Default: agent-deck on PATH, else
+--             ~/.cargo/bin/agent-deck (cargo install --path .), else
+--             target/release/agent-deck next to this file (cargo build --release)
 --   ratio     share of the width the existing pane keeps when the picker or the
 --             session browser opens beside it, between 0 and 1. Default 0.65
 
 local M = {}
 
--- The picker is a zsh script. zsh ships with macOS but not with most Linux
--- distributions, so say so in the popup instead of letting it close silently.
+-- Starts the agent-deck binary. $1 is the bin option (may be empty), $2 the
+-- directory of this file, the rest are the arguments for agent-deck. Without a
+-- bin it looks on PATH, then in ~/.cargo/bin (a GUI-launched Rex may lack it),
+-- then in target/release next to this file. The binary resolves the login PATH
+-- itself. A missing binary is said in the popup instead of closing it silently.
 local launcher = [[
-if ! command -v zsh >/dev/null 2>&1; then
-  printf 'rex-agent-launcher needs zsh.\n'
-  printf 'Install it (apt install zsh, dnf install zsh, pacman -S zsh), then try again.\n'
+bin=$1
+dir=$2
+shift 2
+if [ -z "$bin" ]; then
+  for c in "$(command -v agent-deck)" "${CARGO_HOME:-$HOME/.cargo}/bin/agent-deck" "$dir/target/release/agent-deck"; do
+    if [ -f "$c" ] && [ -x "$c" ]; then bin=$c; break; fi
+  done
+fi
+if [ ! -f "$bin" ] || [ ! -x "$bin" ]; then
+  printf 'rex-agent-launcher needs the agent-deck binary%s.\n' "${bin:+ (not executable: $bin)}"
+  printf 'Install it with: cargo install --path "%s"\n' "$dir"
+  printf 'or build it with: cargo build --release (in "%s")\n' "$dir"
   printf 'Press enter to close.\n'
   read -r _
   exit 1
 fi
-
-# A login shell does not read ~/.zshrc or ~/.bashrc, which is where many
-# installers put their PATH line, so agents would all show as not installed. Ask
-# the user's own interactive shell for its PATH (see lib/login-path.sh). $1 is
-# the script to run, in bin/, so the helper is found from it. A missing or empty
-# answer leaves PATH as it is.
-rc_path=$(sh "${1%/*}/../lib/login-path.sh" 2>/dev/null)
-if [ -n "$rc_path" ]; then
-  PATH=$rc_path
-  export PATH
-fi
-unset rc_path
-exec zsh -l "$@"
+exec "$bin" "$@"
 ]]
 
 local function root()
@@ -87,9 +91,8 @@ end
 function M.setup(opts)
 	opts = opts or {}
 	local dir = root()
-	local picker = dir .. "/bin/agent-picker"
-	local session_browser = dir .. "/bin/session-browser"
 	local agents = opts.agents or (dir .. "/agents.conf")
+	local bin = opts.bin or ""
 	local bounds = opts.bounds or { 0.1, 0.1, 0.8, 0.8 }
 	local ratio = opts.ratio or 0.65
 	local popup_key = opts.popup_key
@@ -112,21 +115,21 @@ function M.setup(opts)
 		sessions_key = "ctrl+a>shift+["
 	end
 
-	-- A terminal block that runs one of the scripts in bin/ in the focused
-	-- pane's directory, with the arguments after it.
-	local function script_layout(ctx, script, ...)
+	-- A terminal block that runs agent-deck with the given arguments in the
+	-- focused pane's directory.
+	local function script_layout(ctx, ...)
 		return rex.layout.block({
 			flavor = "com.superlogical.terminal.shell",
 			options = {
 				cwd = focused_cwd(ctx.block_id),
-				command = { "sh", "-c", launcher, "sh", script, ... },
+				command = { "sh", "-c", launcher, "sh", bin, dir, ... },
 			},
 		})
 	end
 
 	-- The picker block is the same in both views. Only where it opens differs.
 	local function picker_layout(ctx)
-		return script_layout(ctx, picker, agents)
+		return script_layout(ctx, "pick", "--config", agents)
 	end
 
 	rex.action({
@@ -175,7 +178,7 @@ function M.setup(opts)
 				side = "before",
 				ratio = 1 - ratio,
 				focus = true,
-				layout = script_layout(ctx, session_browser),
+				layout = script_layout(ctx, "sessions"),
 			})
 		end,
 	})
