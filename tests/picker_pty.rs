@@ -553,3 +553,37 @@ fn a_resize_keeps_the_message_and_the_picker_working() {
     run.send(&[3]);
     run.finish_restored(1);
 }
+
+#[test]
+fn the_login_shell_path_finds_the_agent_and_reaches_it() {
+    let fixture = Fixture::new();
+    let dir = fixture.dir.path();
+    // `gamma` is on no PATH the picker starts with; only the login shell's PATH has it.
+    let extra = dir.join("login-bin");
+    std::fs::create_dir_all(&extra).unwrap();
+    let agent = extra.join("gamma");
+    std::fs::write(
+        &agent,
+        "#!/usr/bin/perl\nprint \"AGENT-RAN [@ARGV] $$\\n\";\nprint \"AGENT-PATH $ENV{PATH}\\n\";\nexit 7;\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let login = format!("{}:{}", extra.display(), dir.join("bin").display());
+    let shell = dir.join("login-shell");
+    std::fs::write(
+        &shell,
+        format!("#!/bin/sh\nprintf '\\n__REX_PATH__%s__REX_END__\\n' '{login}'\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut cmd = fixture.command();
+    cmd.env("SHELL", &shell);
+    let mut run = Run::start(cmd);
+    run.send(b"3");
+    run.assert_launched(&fixture, "Gamma");
+    assert!(
+        run.text().contains(&format!("AGENT-PATH {login}")),
+        "output {:?}",
+        run.text()
+    );
+}
