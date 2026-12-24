@@ -93,7 +93,7 @@ jobs:
 
       - name: Test (debug)
         shell: bash
-        run: cargo test --locked -- --nocapture 2>&1 | tee test.log
+        run: cargo test --locked --no-fail-fast -- --nocapture 2>&1 | tee test.log
 
       - name: Check that the differential tests really compared with the shell
         shell: bash
