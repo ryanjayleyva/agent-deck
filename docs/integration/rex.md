@@ -37,14 +37,19 @@ All optional, passed to `setup()`.
 | Option         | Default                      | Meaning                                                             |
 | -------------- | ---------------------------- | ------------------------------------------------------------------- |
 | `popup_key`    | `ctrl+a>shift+y`             | opens the picker as a popup (`launch_agent`), or `false` to skip    |
-| `pane_key`     | `ctrl+a>shift+u`             | opens the picker in a right pane (`launch_agent_pane`), or `false`  |
-| `sessions_key` | `ctrl+a>shift+[`             | opens the session browser in a left pane (`browse_sessions`)        |
+| `pane_key`     | `ctrl+a>shift+u`             | opens the picker at the far right of the window (`launch_agent_pane`), or `false`  |
+| `sessions_key` | `ctrl+a>shift+[`             | opens the session browser at the far left of the window (`browse_sessions`)        |
 | `close_key`    | `ctrl+a>x`                   | closes the focused pane (`pane.close`), `false` if you bind it yourself |
 | `agents`       | `agents.conf` next to init.lua | path to your own agents file, passed as `agent-deck pick --config`  |
 | `bin`          | see lookup order above       | path to the agent-deck binary                                       |
 | `bounds`       | `{ 0.1, 0.1, 0.8, 0.8 }`     | popup size as `{ x, y, width, height }` fractions                   |
-| `ratio`        | `0.65`                       | share of the width the existing pane keeps, between 0 and 1         |
+| `ratio`        | `0.65`                       | share of the window width everything already open keeps, between 0 and 1 |
 | `key`          | none                         | old name of `popup_key`, works until February 2027, removed March 2027 |
+
+The picker always opens at the far right and the session browser at the far
+left, whichever pane has focus, so your editor stays in the middle when both are
+open. With all three open, `ratio` applies to the whole window width each time a
+side pane opens.
 
 Minimal snippet with the binary at a fixed path:
 
