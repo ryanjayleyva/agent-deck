@@ -16,6 +16,10 @@ impl ByteSource for Replay {
     fn read_byte(&mut self, _timeout: bool) -> io::Result<Option<u8>> {
         Ok(self.0.pop_front())
     }
+
+    fn push_back(&mut self, byte: u8) {
+        self.0.push_front(byte);
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
