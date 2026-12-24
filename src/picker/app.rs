@@ -1,5 +1,6 @@
 //! The `pick` command: the keys, launching an agent and the loop around the frames.
 
+use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -101,6 +102,8 @@ fn launch(
     state: &mut State,
     terminal: &mut Terminal,
     env: &Env,
+    search: &Env,
+    login_path: Option<&OsStr>,
     cwd: &str,
 ) -> Result<()> {
     let Some(agent) = picker.selected.and_then(|i| picker.agents.get(i)) else {
@@ -110,7 +113,7 @@ fn launch(
     let Some((binary, path)) = agent
         .binary
         .as_ref()
-        .and_then(|b| env.find_executable(b).map(|p| (b, p)))
+        .and_then(|b| search.find_executable(b).map(|p| (b, p)))
     else {
         state.message = format!("{} is not installed.", agent.def.name);
         return Ok(());
@@ -119,7 +122,13 @@ fn launch(
     terminal.restore();
     print!("\x1b[?25h\x1b[2J\x1b[H");
     std::io::stdout().flush()?;
-    let err = Command::new(path).arg0(binary).env("PWD", cwd).exec();
+    let mut command = Command::new(path);
+    command.arg0(binary).env("PWD", cwd);
+    // The agent gets the PATH it was found with, as the shell launcher exported it.
+    if let Some(login_path) = login_path {
+        command.env("PATH", login_path);
+    }
+    let err = command.exec();
     Err(Error::Failed(format!(
         "agent-deck: cannot run {binary}: {err}"
     )))
@@ -137,7 +146,16 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
             "agent-deck: no valid agents in {source}"
         )));
     }
-    let mut picker = Picker::new(config.agents, |def| installed_binary(env, &def.candidates));
+    // The user's own shell knows PATH entries a popup does not inherit (see `login_path`).
+    // Only agent lookups and the exec'd agent use it, so it never changes this process.
+    // The test fixtures have no zsh on PATH and no SHELL, so they never start a shell.
+    let login_path: Option<OsString> = crate::login_path::login_path(env);
+    let search = login_path
+        .as_ref()
+        .map_or_else(|| env.clone(), |p| Env::from_pairs([("PATH", p)]));
+    let mut picker = Picker::new(config.agents, |def| {
+        installed_binary(&search, &def.candidates)
+    });
     if let Some(name) = read_last(env) {
         picker.select_last_used(&name);
     }
@@ -183,7 +201,15 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
             return Ok(1);
         }
         if handle_key(&mut picker, &mut state, &key) == Action::Launch {
-            launch(&picker, &mut state, &mut terminal, env, &cwd)?;
+            launch(
+                &picker,
+                &mut state,
+                &mut terminal,
+                env,
+                &search,
+                login_path.as_deref(),
+                &cwd,
+            )?;
         }
     }
 }
