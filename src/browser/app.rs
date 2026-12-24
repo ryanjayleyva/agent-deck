@@ -257,7 +257,7 @@ pub fn run(env: &Env) -> Result<i32> {
         drop(out);
 
         let Some(key) = read_key(&mut terminal)? else {
-            return Ok(0);
+            return Ok(i32::from(terminal.signaled()));
         };
         if key == Key::Char('\u{3}') {
             return Ok(1);
