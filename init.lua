@@ -2,7 +2,7 @@
 -- popup or as a pane on the right of the focused pane.
 --
 --   require("rex-agent-launcher").setup()
---   require("rex-agent-launcher").setup({ popup_key = "ctrl+a>shift+y", pane_key = "ctrl+a>shift+u" })
+--   require("rex-agent-launcher").setup({ popup_key = "ctrl+a>shift+3", pane_key = "ctrl+a>shift+2" })
 --
 -- Needs the agent-deck binary (see docs/integration/rex.md). A third chord opens
 -- a browser of your Claude Code or Pi sessions in a pane on the left: space
@@ -10,15 +10,15 @@
 --
 -- Options (all optional):
 --   popup_key chord that opens the picker in a popup, or false to skip binding.
---             Default "ctrl+a>shift+y". The old name, key, works until
+--             Default "ctrl+a>shift+3". The old name, key, works until
 --             February 2027 and is removed in March 2027.
 --   pane_key  chord that opens the picker in a pane at the far right of the
 --             window, whichever pane has focus, or false to skip binding.
---             Default "ctrl+a>shift+u"
+--             Default "ctrl+a>shift+2"
 --   sessions_key
 --             chord that opens the session browser in a pane at the far left of
 --             the window, whichever pane has focus, or false to skip binding.
---             Default "ctrl+a>shift+["
+--             Default "ctrl+a>shift+1"
 --   close_key chord that closes the focused pane, so you can always leave the
 --             picker or the session browser, or false to skip binding (do this
 --             if you already bind pane.close). Default "ctrl+a>x"
@@ -131,11 +131,11 @@ function M.setup(opts)
 		popup_key = opts.key -- deprecated, remove in March 2027
 	end
 	if popup_key == nil then
-		popup_key = "ctrl+a>shift+y"
+		popup_key = "ctrl+a>shift+3"
 	end
 	local pane_key = opts.pane_key
 	if pane_key == nil then
-		pane_key = "ctrl+a>shift+u"
+		pane_key = "ctrl+a>shift+2"
 	end
 	local close_key = opts.close_key
 	if close_key == nil then
@@ -143,7 +143,7 @@ function M.setup(opts)
 	end
 	local sessions_key = opts.sessions_key
 	if sessions_key == nil then
-		sessions_key = "ctrl+a>shift+["
+		sessions_key = "ctrl+a>shift+1"
 	end
 
 	-- A terminal block that runs agent-deck with the given arguments in the

@@ -36,9 +36,9 @@ All optional, passed to `setup()`.
 
 | Option         | Default                      | Meaning                                                             |
 | -------------- | ---------------------------- | ------------------------------------------------------------------- |
-| `popup_key`    | `ctrl+a>shift+y`             | opens the picker as a popup (`launch_agent`), or `false` to skip    |
-| `pane_key`     | `ctrl+a>shift+u`             | opens the picker at the far right of the window (`launch_agent_pane`), or `false`  |
-| `sessions_key` | `ctrl+a>shift+[`             | opens the session browser at the far left of the window (`browse_sessions`)        |
+| `popup_key`    | `ctrl+a>shift+3`             | opens the picker as a popup (`launch_agent`), or `false` to skip    |
+| `pane_key`     | `ctrl+a>shift+2`             | opens the picker at the far right of the window (`launch_agent_pane`), or `false`  |
+| `sessions_key` | `ctrl+a>shift+1`             | opens the session browser at the far left of the window (`browse_sessions`)        |
 | `close_key`    | `ctrl+a>x`                   | closes the focused pane (`pane.close`), `false` if you bind it yourself |
 | `agents`       | `agents.conf` next to init.lua | path to your own agents file, passed as `agent-deck pick --config`  |
 | `bin`          | see lookup order above       | path to the agent-deck binary                                       |
