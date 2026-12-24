@@ -28,7 +28,7 @@ impl Fixture {
         for name in ["alpha", "beta"] {
             let stub = bin.join(name);
             // Perl reads the environment as it was received; a shell would correct a stale PWD.
-            let script = "#!/usr/bin/perl\nprint \"AGENT-RAN [@ARGV] $$\\n\";\nprint \"AGENT-PWD $ENV{PWD}\\n\";\nexit 7;\n";
+            let script = "#!/usr/bin/perl\nprint \"AGENT-RAN [@ARGV] $$\\n\";\nprint \"AGENT-PWD $ENV{PWD}\\n\";\nif ($ENV{STUB_READ}) {\n use IO::Select;\n system(\"stty\", \"-icanon\", \"min\", \"1\");\n my $sel = IO::Select->new(\\*STDIN);\n my $got = \"\";\n while ($sel->can_read(0.5)) { my $n = sysread(STDIN, my $b, 100); last unless $n; $got .= $b; }\n print \"AGENT-GOT [$got]\\n\";\n}\nexit 7;\n";
             std::fs::write(&stub, script).unwrap();
             std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
@@ -434,4 +434,37 @@ fn a_damaged_state_file_is_ignored_and_then_replaced() {
     run.assert_launched(&fixture, "Beta");
     let mode = std::fs::metadata(&state).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
+}
+
+/// The command with the stub agents told to report what is waiting on their input.
+fn reading_command(fixture: &Fixture) -> CommandBuilder {
+    let mut cmd = fixture.command();
+    cmd.env("STUB_READ", "1");
+    cmd
+}
+
+#[test]
+fn typeahead_after_a_number_key_reaches_the_agent() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(reading_command(&fixture));
+    run.send(b"1abc");
+    run.assert_launched(&fixture, "Alpha");
+    assert!(
+        run.text().contains("AGENT-GOT [abc]"),
+        "output {:?}",
+        run.text()
+    );
+}
+
+#[test]
+fn typeahead_after_enter_reaches_the_agent() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(reading_command(&fixture));
+    run.send(b"\rabc");
+    run.assert_launched(&fixture, "Alpha");
+    assert!(
+        run.text().contains("AGENT-GOT [abc]"),
+        "output {:?}",
+        run.text()
+    );
 }

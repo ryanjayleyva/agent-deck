@@ -1,6 +1,8 @@
 //! The terminal: raw-ish input while a screen is open, restored after.
 
+use std::fs::File;
 use std::io::{self, IsTerminal, Read, Write};
+use std::os::fd::AsFd;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,6 +20,9 @@ const SIGNAL_GRACE: Duration = Duration::from_millis(500);
 
 /// Holds the terminal in cbreak mode until it is restored or dropped.
 pub struct Terminal {
+    /// Standard input without a buffer. `io::stdin()` reads ahead, and the bytes it
+    /// took are lost at `exec`; what stays in the terminal reaches the agent.
+    input: File,
     /// Whether stdin is a terminal that was changed.
     tty: bool,
     /// The `stty -g` string to restore, `None` when nothing was changed or it was
@@ -64,10 +69,12 @@ impl Terminal {
     /// exit within half a second, the terminal is restored and the process exits
     /// with 1 anyway.
     pub fn enter() -> io::Result<Terminal> {
+        let input = File::from(io::stdin().as_fd().try_clone_to_owned()?);
         let signaled = Arc::new(AtomicBool::new(false));
         let saved = Arc::new(Mutex::new(None));
         if !io::stdin().is_terminal() {
             return Ok(Terminal {
+                input,
                 tty: false,
                 saved,
                 signaled,
@@ -95,6 +102,7 @@ impl Terminal {
         }
         write_out("\x1b[?25l");
         Ok(Terminal {
+            input,
             tty: true,
             saved,
             signaled,
@@ -135,7 +143,7 @@ impl ByteSource for Terminal {
                 return Ok(None);
             }
             let started = Instant::now();
-            match io::stdin().read(&mut buf) {
+            match self.input.read(&mut buf) {
                 Ok(1) => return Ok(Some(buf[0])),
                 Ok(_) if self.tty => {
                     // A real timeout takes the full tenth of a second. A read that
