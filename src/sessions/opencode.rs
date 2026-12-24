@@ -12,7 +12,8 @@ use crate::opencode::{database_path, is_session_id, query};
 
 /// Rows for `sql`. No sqlite3, no database or a failed query gives none.
 fn rows(env: &Env, sql: &str) -> Vec<Value> {
-    if env.find_executable("sqlite3").is_none() || !database_path(env).is_file() {
+    if env.find_executable("sqlite3").is_none() || !database_path(env).is_some_and(|p| p.is_file())
+    {
         return Vec::new();
     }
     query(env, sql).unwrap_or_default()

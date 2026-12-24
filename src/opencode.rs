@@ -4,8 +4,8 @@
 //! the `sqlite3` command line tool (read-only) and never written.
 
 use std::ffi::OsStr;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -67,25 +67,27 @@ fn fail<T>(msg: &str) -> Result<T> {
     Err(Error::Failed(format!("opencode-export: {msg}")))
 }
 
-/// Path of the OpenCode database.
-pub fn database_path(env: &Env) -> PathBuf {
-    if let Some(db) = env.get("OPENCODE_DB") {
-        return PathBuf::from(db);
+/// `$<xdg>` when set, else `$HOME/<under_home>`; `None` with neither, so that a missing
+/// HOME never turns into a path relative to the current directory.
+fn base_dir(env: &Env, xdg: &str, under_home: &str) -> Option<PathBuf> {
+    match (env.get(xdg), env.get("HOME")) {
+        (Some(dir), _) => Some(PathBuf::from(dir)),
+        (None, Some(home)) => Some(Path::new(home).join(under_home)),
+        (None, None) => None,
     }
-    let base = match env.get("XDG_DATA_HOME") {
-        Some(dir) => PathBuf::from(dir),
-        None => Path::new(env.get("HOME").unwrap_or_default()).join(".local/share"),
-    };
-    base.join("opencode/opencode.db")
 }
 
-/// Folder the transcripts are written to.
-pub fn cache_dir(env: &Env) -> PathBuf {
-    let base = match env.get("XDG_CACHE_HOME") {
-        Some(dir) => PathBuf::from(dir),
-        None => Path::new(env.get("HOME").unwrap_or_default()).join(".cache"),
-    };
-    base.join("agent-deck/opencode")
+/// Path of the OpenCode database, `None` when it depends on a HOME that is not set.
+pub fn database_path(env: &Env) -> Option<PathBuf> {
+    if let Some(db) = env.get("OPENCODE_DB") {
+        return Some(PathBuf::from(db));
+    }
+    base_dir(env, "XDG_DATA_HOME", ".local/share").map(|b| b.join("opencode/opencode.db"))
+}
+
+/// Folder the transcripts are written to, `None` when it depends on a HOME that is not set.
+pub fn cache_dir(env: &Env) -> Option<PathBuf> {
+    base_dir(env, "XDG_CACHE_HOME", ".cache").map(|b| b.join("agent-deck/opencode"))
 }
 
 /// A SQL string literal: quotes doubled.
@@ -106,9 +108,11 @@ pub(crate) fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
     let Some(sqlite3) = env.find_executable("sqlite3") else {
         return fail("sqlite3 is not installed");
     };
+    let Some(mut database) = database_path(env) else {
+        return fail("HOME is not set");
+    };
     // A relative path starting with "-" would be read as an option.
-    let mut database = database_path(env);
-    if database.starts_with("-") {
+    if database.as_os_str().as_bytes().first() == Some(&b'-') {
         database = Path::new(".").join(database);
     }
     let out = Command::new(sqlite3)
@@ -144,12 +148,12 @@ fn check_ready(env: &Env) -> Result<()> {
     if env.find_executable("sqlite3").is_none() {
         return fail("sqlite3 is not installed");
     }
-    // Without HOME the default paths would land in the current directory.
-    let data_needs_home = env.get("OPENCODE_DB").is_none() && env.get("XDG_DATA_HOME").is_none();
-    if (data_needs_home || env.get("XDG_CACHE_HOME").is_none()) && env.get("HOME").is_none() {
+    if cache_dir(env).is_none() {
         return fail("HOME is not set");
     }
-    let db = database_path(env);
+    let Some(db) = database_path(env) else {
+        return fail("HOME is not set");
+    };
     if !db.is_file() {
         return fail(&format!("no OpenCode database at {}", db.display()));
     }
@@ -206,19 +210,6 @@ fn private_dir(dir: &Path) -> Result<PathBuf> {
     Ok(std::fs::canonicalize(dir)?)
 }
 
-/// Write `content` to `file`, replacing it, with mode 600.
-fn write_private(file: &Path, content: &str) -> Result<()> {
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(file)?;
-    f.write_all(content.as_bytes())?;
-    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    Ok(())
-}
-
 /// Look the session up and write its transcript.
 fn write_session(env: &Env, id: &str) -> Result<PathBuf> {
     if !is_session_id(id) {
@@ -249,9 +240,11 @@ fn write_session(env: &Env, id: &str) -> Result<PathBuf> {
         ),
     )?;
     let content = transcript(session, &messages)?;
-    let dir = private_dir(&cache_dir(env))?;
-    let file = dir.join(format!("{id}.jsonl"));
-    write_private(&file, &content)?;
+    let Some(dir) = cache_dir(env) else {
+        return fail("HOME is not set");
+    };
+    let file = private_dir(&dir)?.join(format!("{id}.jsonl"));
+    crate::fsutil::write_private(&file, content.as_bytes())?;
     Ok(file)
 }
 
@@ -334,14 +327,58 @@ mod tests {
     #[test]
     fn paths_follow_the_environment() {
         let env = Env::from_pairs([("HOME", "/h"), ("XDG_CACHE_HOME", "")]);
-        assert_eq!(cache_dir(&env), Path::new("/h/.cache/agent-deck/opencode"));
         assert_eq!(
-            database_path(&env),
-            Path::new("/h/.local/share/opencode/opencode.db")
+            cache_dir(&env).as_deref(),
+            Some(Path::new("/h/.cache/agent-deck/opencode"))
+        );
+        assert_eq!(
+            database_path(&env).as_deref(),
+            Some(Path::new("/h/.local/share/opencode/opencode.db"))
         );
         let env = Env::from_pairs([("OPENCODE_DB", "/x.db"), ("XDG_CACHE_HOME", "/c")]);
-        assert_eq!(database_path(&env), Path::new("/x.db"));
-        assert_eq!(cache_dir(&env), Path::new("/c/agent-deck/opencode"));
+        assert_eq!(database_path(&env).as_deref(), Some(Path::new("/x.db")));
+        assert_eq!(
+            cache_dir(&env).as_deref(),
+            Some(Path::new("/c/agent-deck/opencode"))
+        );
+    }
+
+    #[test]
+    fn without_home_no_path_is_made_up() {
+        let env = Env::default();
+        assert_eq!(database_path(&env), None);
+        assert_eq!(cache_dir(&env), None);
+        // A set database or cache variable still works on its own.
+        let env = Env::from_pairs([("OPENCODE_DB", "/x.db")]);
+        assert!(database_path(&env).is_some() && cache_dir(&env).is_none());
+        let env = Env::from_pairs([("XDG_DATA_HOME", "/d"), ("XDG_CACHE_HOME", "/c")]);
+        assert!(database_path(&env).is_some() && cache_dir(&env).is_some());
+    }
+
+    #[test]
+    fn query_without_a_database_path_is_an_error_not_a_relative_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sqlite = tmp.path().join("sqlite3");
+        std::fs::write(&sqlite, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&sqlite, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let env = Env::from_pairs([("PATH", tmp.path().as_os_str())]);
+        let err = query(&env, "select 1").unwrap_err().to_string();
+        assert_eq!(err, "opencode-export: HOME is not set");
+    }
+
+    #[test]
+    fn a_database_name_starting_with_a_dash_is_not_an_option() {
+        // The stub prints its arguments, so what sqlite3 would receive can be checked.
+        let tmp = tempfile::tempdir().unwrap();
+        let sqlite = tmp.path().join("sqlite3");
+        std::fs::write(&sqlite, "#!/bin/sh\nprintf '[{\"db\":\"%s\"}]' \"$3\"\n").unwrap();
+        std::fs::set_permissions(&sqlite, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let env = Env::from_pairs([
+            ("PATH", tmp.path().as_os_str()),
+            ("OPENCODE_DB", std::ffi::OsStr::new("-foo.db")),
+        ]);
+        let rows = query(&env, "select 1").unwrap();
+        assert_eq!(rows[0]["db"], "./-foo.db");
     }
 
     #[test]
@@ -353,7 +390,7 @@ mod tests {
         let file = dir.join("x.jsonl");
         std::fs::write(&file, "long old content").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-        write_private(&file, "new").unwrap();
+        crate::fsutil::write_private(&file, b"new").unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
         assert_eq!(mode(&file), 0o600);
     }
