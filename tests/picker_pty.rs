@@ -468,3 +468,22 @@ fn typeahead_after_enter_reaches_the_agent() {
         run.text()
     );
 }
+
+#[test]
+fn a_cut_short_character_does_not_swallow_the_next_key() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    // Two thirds of a euro sign, then "2": the "2" still picks the second agent.
+    run.send(b"\xe2\x822");
+    run.assert_launched(&fixture, "Beta");
+}
+
+#[test]
+fn a_character_cut_short_by_a_pause_does_not_wait_for_the_next_key() {
+    let fixture = Fixture::new();
+    let mut run = Run::start(fixture.command());
+    run.send(b"\xe2\x82");
+    thread::sleep(Duration::from_millis(300));
+    run.send(b"2");
+    run.assert_launched(&fixture, "Beta");
+}
