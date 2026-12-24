@@ -18,8 +18,10 @@ use crate::env::Env;
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// How much of the shell's output is read.
 const CAP: usize = 64 * 1024;
-/// How long the reader gets to copy the last output after the shell has exited.
-const DRAIN: Duration = Duration::from_millis(200);
+/// How long the reader gets to copy the last output after the shell has exited. It ends
+/// at once when the pipe closes, so this is only paid when a background process keeps the
+/// pipe open, and it is long enough to survive a machine that is busy.
+const DRAIN: Duration = Duration::from_secs(1);
 
 const START: &[u8] = b"__REX_PATH__";
 const END: &[u8] = b"__REX_END__";
@@ -194,7 +196,7 @@ mod tests {
         let start = Instant::now();
         assert_eq!(ask(&s), Some("/kept".into()));
         assert!(
-            start.elapsed() < Duration::from_millis(1000),
+            start.elapsed() < Duration::from_secs(3),
             "{:?}",
             start.elapsed()
         );
