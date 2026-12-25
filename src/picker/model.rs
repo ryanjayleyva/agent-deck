@@ -96,6 +96,11 @@ impl Picker {
         picker
     }
 
+    /// The selected agent, if the filter leaves one.
+    pub fn selected_agent(&self) -> Option<&Agent> {
+        self.selected.and_then(|i| self.agents.get(i))
+    }
+
     /// Select the agent called `name` when it is installed and listed.
     pub fn select_last_used(&mut self, name: &str) {
         let found = self

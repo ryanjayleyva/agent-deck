@@ -152,7 +152,7 @@ fn detail_lines(screen: &Screen) -> String {
     let Style { dim, reset, .. } = *screen.style;
     let picker = screen.picker;
     let mut out = String::new();
-    let selected = picker.selected.and_then(|s| picker.agents.get(s));
+    let selected = picker.selected_agent();
     let mut description = scrub_control_chars(selected.map_or("", |a| &a.def.description));
     if description.chars().count() > screen.columns.saturating_sub(1) {
         let keep = screen.columns.saturating_sub(2);
@@ -333,7 +333,7 @@ pub fn render(screen: &Screen) -> Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::install::Method;
+    use crate::install::{Method, Way};
     use crate::picker::parse;
 
     // The expected frames were captured from the shell's `draw` (bin/agent-picker, with
@@ -379,11 +379,11 @@ mod tests {
     fn menu() -> Menu {
         let methods = vec![
             Method {
-                name: "brew",
+                way: Way::Brew,
                 command: "brew install --cask claude-code".to_string(),
             },
             Method {
-                name: "curl",
+                way: Way::Curl,
                 command: "curl -fsSL https://claude.ai/install.sh | bash".to_string(),
             },
         ];
@@ -736,7 +736,7 @@ mod tests {
         let hostile = Menu::new(
             "A\x1b[2Jb",
             vec![Method {
-                name: "curl",
+                way: Way::Curl,
                 command: "x\x1b]0;t\x07y".to_string(),
             }],
             "https://u\x1b[31m.example",

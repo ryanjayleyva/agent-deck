@@ -6,13 +6,13 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::menu::{DOCS, Menu, MenuEvent, MenuRow};
+use super::menu::{Menu, MenuEvent, MenuRow};
 use super::model::Agent;
 use super::render::{Screen, render};
 use super::{Picker, installed_binary, load_config, read_last, remember};
 use crate::env::Env;
 use crate::error::{Error, Result};
-use crate::install;
+use crate::install::{self, Way};
 use crate::open_url::open_url;
 use crate::text::scrub_control_chars;
 use crate::tui::keys::{Key, read_key};
@@ -137,7 +137,7 @@ fn launch(
         cwd,
         open,
     } = *ctx;
-    let Some(agent) = picker.selected.and_then(|i| picker.agents.get(i)) else {
+    let Some(agent) = picker.selected_agent() else {
         return Ok(());
     };
     // The path found now is the one that runs, whatever PATH holds when exec looks again.
@@ -172,7 +172,7 @@ fn begin_install(agent: &Agent, search: &Env, open: Opener, state: &mut State) {
     let url = &agent.def.url;
     let primary = agent.def.candidates.first().map_or("", String::as_str);
     match install::options(primary, search) {
-        Ok(methods) if !methods.is_empty() => state.menu = Some(Menu::new(name, methods, url)),
+        Ok(methods) => state.menu = Some(Menu::new(name, methods, url)),
         _ => {
             let opened = open(url);
             state.message = if opened {
@@ -191,7 +191,7 @@ fn run_choice(state: &mut State, open: Opener) {
         state.menu = None;
         return;
     };
-    if row.method == DOCS {
+    if row.way == Way::Docs {
         // The docs row holds the agent's install page.
         let url = &row.command;
         state.menu = None;
@@ -241,7 +241,7 @@ fn ask_arguments(
     terminal: &mut Terminal,
     style: &Style,
 ) -> Result<Option<Vec<String>>> {
-    let Some(agent) = picker.selected.and_then(|i| picker.agents.get(i)) else {
+    let Some(agent) = picker.selected_agent() else {
         return Ok(None);
     };
     let Some(binary) = &agent.binary else {
@@ -466,7 +466,6 @@ mod tests {
     }
 
     use std::cell::RefCell;
-    use std::os::unix::fs::PermissionsExt;
 
     /// An agent that is not installed, whose first binary is `binary`.
     fn missing(binary: &str) -> Agent {
@@ -478,12 +477,7 @@ mod tests {
     /// A PATH holding a `brew` that is not run, or nothing.
     fn search(brew: bool) -> (tempfile::TempDir, Env) {
         let dir = tempfile::tempdir().unwrap();
-        if brew {
-            let p = dir.path().join("brew");
-            std::fs::write(&p, "#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let env = Env::from_pairs([("PATH", dir.path().as_os_str())]);
+        let env = install::env_with_brew(&dir, brew);
         (dir, env)
     }
 
@@ -495,11 +489,11 @@ mod tests {
         }
     }
 
-    fn menu_rows(state: &State) -> Vec<(&'static str, &str)> {
+    fn menu_rows(state: &State) -> Vec<(Way, &str)> {
         let menu = state.menu.as_ref().unwrap();
         menu.rows
             .iter()
-            .map(|r| (r.method, r.command.as_str()))
+            .map(|r| (r.way, r.command.as_str()))
             .collect()
     }
 
@@ -511,9 +505,9 @@ mod tests {
         assert_eq!(
             menu_rows(&state),
             [
-                ("brew", "brew install --cask claude-code"),
-                ("curl", "curl -fsSL https://claude.ai/install.sh | bash"),
-                ("docs", "https://c.example"),
+                (Way::Brew, "brew install --cask claude-code"),
+                (Way::Curl, "curl -fsSL https://claude.ai/install.sh | bash"),
+                (Way::Docs, "https://c.example"),
             ]
         );
         assert_eq!(state.menu.as_ref().unwrap().agent, "Claude Code");
@@ -526,8 +520,8 @@ mod tests {
         let (_dir, env) = search(false);
         let (seen, mut state) = (RefCell::default(), State::default());
         begin_install(&missing("pi"), &env, &fake(true, &seen), &mut state);
-        let methods: Vec<_> = menu_rows(&state).iter().map(|r| r.0).collect();
-        assert_eq!(methods, ["curl", "docs"]);
+        let ways: Vec<_> = menu_rows(&state).iter().map(|r| r.0).collect();
+        assert_eq!(ways, [Way::Curl, Way::Docs]);
     }
 
     #[test]

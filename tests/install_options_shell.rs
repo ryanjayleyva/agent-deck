@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use agent_deck::Env;
-use agent_deck::install::options;
+use agent_deck::install::{Way, options};
 
 #[test]
 fn options_match_the_shell() {
@@ -43,7 +43,7 @@ fn options_match_the_shell() {
                 Ok(methods) => {
                     let text: String = methods
                         .iter()
-                        .map(|m| format!("{}|{}\n", m.name, m.command))
+                        .map(|m| format!("{}|{}\n", way_name(m.way), m.command))
                         .collect();
                     assert_eq!(out.status.code(), Some(0), "{binary} brew={has_brew}");
                     assert_eq!(
@@ -58,5 +58,13 @@ fn options_match_the_shell() {
                 }
             }
         }
+    }
+}
+
+fn way_name(way: Way) -> &'static str {
+    match way {
+        Way::Brew => "brew",
+        Way::Curl => "curl",
+        Way::Docs => "docs",
     }
 }

@@ -1,26 +1,23 @@
 //! The install menu: what to install a missing agent with. State and keys only; the frame
 //! is drawn by `render`.
 
-use crate::install::Method;
+use crate::install::{Method, Way};
 use crate::tui::keys::Key;
 
-/// The method name of the last row, which opens the agent's install page.
-pub const DOCS: &str = "docs";
-
-/// One row: `brew`, `curl` or [`DOCS`], and what it runs (the URL for docs).
+/// One row: a way to install, and what it runs (the URL for the docs row).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuRow {
-    pub method: &'static str,
+    pub way: Way,
     pub command: String,
 }
 
 impl MenuRow {
     /// The name shown in the first column.
     pub fn label(&self) -> &'static str {
-        match self.method {
-            "brew" => "Homebrew",
-            DOCS => "Install page",
-            other => other,
+        match self.way {
+            Way::Brew => "Homebrew",
+            Way::Curl => "curl",
+            Way::Docs => "Install page",
         }
     }
 }
@@ -50,12 +47,12 @@ impl Menu {
         let mut rows: Vec<MenuRow> = methods
             .into_iter()
             .map(|m| MenuRow {
-                method: m.name,
+                way: m.way,
                 command: m.command,
             })
             .collect();
         rows.push(MenuRow {
-            method: DOCS,
+            way: Way::Docs,
             command: url.to_string(),
         });
         Menu {
@@ -93,11 +90,11 @@ mod tests {
     fn menu() -> Menu {
         let methods = vec![
             Method {
-                name: "brew",
+                way: Way::Brew,
                 command: "brew install x".into(),
             },
             Method {
-                name: "curl",
+                way: Way::Curl,
                 command: "curl -fsSL https://x | bash".into(),
             },
         ];
