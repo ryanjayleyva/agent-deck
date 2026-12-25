@@ -1,6 +1,9 @@
 //! Compares the frames of `agent-deck pick` with the shell's `agent-picker`, byte for
 //! byte, in a pty. Skipped unless `AGENT_DECK_SHELL_DIR` points at a checkout of the
 //! shell launcher. Enter, number keys and ctrl+e are left to the launch tests.
+//!
+//! agent-deck no longer installs agents, so its frames differ from the shell's in exactly three
+//! ways (see [`ours_as_shell`] and [`shell_as_ours`]); everything else is compared byte for byte.
 
 mod common;
 
@@ -51,11 +54,6 @@ struct Fixture {
     conf: PathBuf,
     conf_malformed: PathBuf,
     conf_one: PathBuf,
-    /// Agents the install menu knows how to install, none of them installed.
-    conf_menu: PathBuf,
-    /// PATH for the menu jobs: the tools install.sh needs, with and without a `brew`.
-    path_brew: String,
-    path_plain: String,
 }
 
 fn build_fixture() -> Fixture {
@@ -105,44 +103,6 @@ fn build_fixture() -> Fixture {
     let conf_one = root.join("one.conf");
     fs::write(&conf_one, "Pi|zz-pi|example.invalid/pi|Just one\n").unwrap();
 
-    // install.sh is a bash script that calls a few tools, which the other jobs do not need.
-    let inst = root.join("inst");
-    let brew_dir = root.join("brewbin");
-    fs::create_dir_all(&inst).unwrap();
-    fs::create_dir_all(&brew_dir).unwrap();
-    for tool in ["bash", "uname", "dirname", "sed", "readlink", "basename"] {
-        let found = ["/bin", "/usr/bin"]
-            .iter()
-            .map(|d| Path::new(d).join(tool))
-            .find(|p| p.is_file())
-            .unwrap();
-        std::os::unix::fs::symlink(found, inst.join(tool)).unwrap();
-    }
-    let brew = brew_dir.join("brew");
-    fs::write(&brew, "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(&brew, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    // No zsh on this PATH, so agent-deck does not start a login shell, whose PATH would find
-    // a real `claude` on a developer's machine. The shell picker never starts one.
-    let bin_no_zsh = root.join("bin-no-zsh");
-    fs::create_dir_all(&bin_no_zsh).unwrap();
-    for entry in fs::read_dir(&bin).unwrap() {
-        let entry = entry.unwrap();
-        if entry.file_name() != "zsh" {
-            std::os::unix::fs::symlink(entry.path(), bin_no_zsh.join(entry.file_name())).unwrap();
-        }
-    }
-    let base = format!("{}:{}", bin_no_zsh.display(), stubs.display());
-    let path_plain = format!("{base}:{}", inst.display());
-    let path_brew = format!("{path_plain}:{}", brew_dir.display());
-    let conf_menu = root.join("menu.conf");
-    fs::write(
-        &conf_menu,
-        "Pi|zz-pi|example.invalid/pi|Installed one\n\
-         Claude Code|claude|example.invalid/claude|Anthropic's agent|--resume\n\
-         OpenCode|opencode|example.invalid/opencode|Open source agent\n",
-    )
-    .unwrap();
-
     Fixture {
         _dir: dir,
         home,
@@ -152,9 +112,6 @@ fn build_fixture() -> Fixture {
         conf,
         conf_malformed,
         conf_one,
-        conf_menu,
-        path_brew,
-        path_plain,
     }
 }
 
@@ -186,12 +143,7 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
     cmd.env("LANG", "en_US.UTF-8");
     cmd.env("PWD", &fx.work);
     for (k, v) in &job.env {
-        match (*k, *v) {
-            // The menu jobs name their PATH by what it has.
-            ("PATH", "brew") => cmd.env(k, &fx.path_brew),
-            ("PATH", "plain") => cmd.env(k, &fx.path_plain),
-            _ => cmd.env(k, v),
-        }
+        cmd.env(k, v);
     }
     cmd.cwd(&fx.work);
     let mut child = pair.slave.spawn_command(cmd).unwrap();
@@ -273,6 +225,53 @@ fn count_frames(out: &[u8]) -> usize {
     out.windows(4).filter(|w| w == b"\x1b[2J").count()
 }
 
+/// The label agent-deck puts after the name of an agent that is not installed.
+const NOT_INSTALLED_LABEL: &str = " (Not Installed)";
+/// What ends every row of the list: the padding, then the right edge of the box.
+const ROW_END: &str = "\x1b[0m\x1b[2m│\x1b[0m";
+
+/// Map one line of agent-deck's frame to what the shell prints for the same screen, for the
+/// two differences that live in a line of their own:
+///
+/// 1. A row carrying ` (Not Installed)` loses it, and the same number of columns goes back
+///    as spaces just before the right edge (the label was taken out of the padding, so the
+///    row keeps its width). A row without the label (it did not fit a narrow box, or the
+///    agent is installed) is already what the shell prints and is left alone.
+/// 2. In the browse footer (the one with `j/k` and `1-9`), `enter launch` becomes the
+///    shell's `enter launch or install`. The filter footer says `launch` in both programs.
+fn ours_as_shell(line: &str) -> String {
+    let body = line.trim_end_matches(['\r', '\n']);
+    let carriage_return = &line[body.len()..];
+    if let (Some(at), Some(rest)) = (body.find(NOT_INSTALLED_LABEL), body.strip_suffix(ROW_END)) {
+        let (before, after) = rest.split_at(at);
+        let after = &after[NOT_INSTALLED_LABEL.len()..];
+        let give_back = " ".repeat(NOT_INSTALLED_LABEL.chars().count());
+        return format!("{before}{after}{give_back}{ROW_END}{carriage_return}");
+    }
+    if body.contains("j/k") && body.contains("1-9") {
+        let launch = "enter\x1b[0m\x1b[2m launch\x1b[0m";
+        return line.replacen(launch, "enter\x1b[0m\x1b[2m launch or install\x1b[0m", 1);
+    }
+    line.to_string()
+}
+
+/// The third difference: where the shell prints ` Install: <url>` under the description,
+/// agent-deck prints an empty line. The url cannot be recovered from agent-deck's frame, so
+/// the shell's line is emptied instead. Only a line that is exactly that dim text qualifies.
+fn shell_as_ours(line: &str) -> String {
+    let body = line.trim_end_matches(['\r', '\n']);
+    let is_install_line = body.starts_with(" \x1b[2mInstall: ") && body.ends_with("\x1b[0m");
+    if is_install_line {
+        return line[body.len()..].to_string();
+    }
+    line.to_string()
+}
+
+/// Apply `change` to each line of a frame, keeping the line ends.
+fn map_lines(frame: &str, change: fn(&str) -> String) -> String {
+    frame.split_inclusive('\n').map(change).collect()
+}
+
 fn frames(out: &[u8]) -> Vec<String> {
     // The Rust program writes a frame in one big write. When that fills the pty's queue, macOS
     // can repeat the CR of its newline translation, which a terminal does not show.
@@ -298,6 +297,9 @@ fn diff(shell: &[u8], rust: &[u8]) -> Option<String> {
     if let Some(first) = b.first_mut() {
         *first = first.strip_prefix("\x1b[?25l").unwrap_or(first).to_owned();
     }
+    // The three intentional differences, taken out of the comparison.
+    a = a.iter().map(|f| map_lines(f, shell_as_ours)).collect();
+    b = b.iter().map(|f| map_lines(f, ours_as_shell)).collect();
     for i in 0..a.len().max(b.len()) {
         let (x, y) = (a.get(i), b.get(i));
         if x != y {
@@ -421,52 +423,6 @@ fn frames_match_the_shell() {
         keys: vec![b"?", b"j", b"k"],
     });
 
-    // The install menu on a missing agent, with and without brew. Enter on a row would run an
-    // installer or open a page (a real browser), so these only move and cancel. Claude Code is the second row
-    // of the missing group (Pi is the only installed agent).
-    let open_menu: Vec<&'static [u8]> = vec![b"?", b"j", b"\r"];
-    let menu_scripts: [(&'static str, Vec<&'static [u8]>); 6] = [
-        ("menu open", open_menu.clone()),
-        (
-            "menu move",
-            [open_menu.clone(), vec![b"j", b"j", b"j", b"k"]].concat(),
-        ),
-        (
-            "menu keys",
-            [
-                open_menu.clone(),
-                vec![b"\x0e", b"\x1b[B", b"\x10", b"\x1b[A", b"x", b"\x1b[Z"],
-            ]
-            .concat(),
-        ),
-        (
-            "menu cancel",
-            [open_menu.clone(), vec![b"j", b"\x1b", b"j", b"k"]].concat(),
-        ),
-        ("menu q", [open_menu.clone(), vec![b"q", b"j"]].concat()),
-        ("menu ctrl e", vec![b"?", b"j", b"\x05", b"j", b"\x1b"]),
-    ];
-    for path in ["brew", "plain"] {
-        for size in [(80u16, 24u16), (40, 12), (20, 8), (60, 9), (80, 17)] {
-            for (name, keys) in &menu_scripts {
-                jobs.push(Job {
-                    size,
-                    conf: fx.conf_menu.clone(),
-                    env: vec![("PATH", path)],
-                    name,
-                    keys: keys.clone(),
-                });
-            }
-        }
-        jobs.push(Job {
-            size: (80, 24),
-            conf: fx.conf_menu.clone(),
-            env: vec![("PATH", path), ("NO_COLOR", "1")],
-            name: "menu move",
-            keys: [open_menu.clone(), vec![b"j"]].concat(),
-        });
-    }
-
     let jobs = Arc::new(jobs);
     let next = Arc::new(AtomicUsize::new(0));
     let problems = Arc::new(Mutex::new(Vec::new()));
@@ -514,4 +470,67 @@ fn frames_match_the_shell() {
         problems.len(),
         problems.join("\n\n")
     );
+}
+
+#[cfg(test)]
+mod normalizer {
+    use super::*;
+
+    const UNSELECTED: &str = "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta\x1b[0m\x1b[2m (Not Installed)   \x1b[0m\x1b[2m│\x1b[0m\r\n";
+    const UNSELECTED_SHELL: &str = "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta\x1b[0m\x1b[2m                   \x1b[0m\x1b[2m│\x1b[0m\r\n";
+    const FOOTER: &str = " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\r\n";
+
+    #[test]
+    fn the_label_goes_and_its_columns_come_back_as_padding() {
+        assert_eq!(ours_as_shell(UNSELECTED), UNSELECTED_SHELL);
+        // On the selection bar, with a last-used tag after the label.
+        let ours = "\x1b[44m Pi (Not Installed)   (Last used)  \x1b[0m\x1b[2m│\x1b[0m";
+        let shell = "\x1b[44m Pi   (Last used)                  \x1b[0m\x1b[2m│\x1b[0m";
+        assert_eq!(ours_as_shell(ours), shell);
+    }
+
+    #[test]
+    fn a_row_whose_label_was_cut_by_a_narrow_terminal_is_left_alone() {
+        // The box was too narrow for the label, so agent-deck printed what the shell prints.
+        let cut = "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta Tool\x1b[0m\x1b[2m     \x1b[0m\x1b[2m│\x1b[0m\r\n";
+        assert_eq!(ours_as_shell(cut), cut);
+        let installed =
+            "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 1   Alpha\x1b[0m\x1b[2m  \x1b[0m\x1b[2m│\x1b[0m";
+        assert_eq!(ours_as_shell(installed), installed);
+    }
+
+    #[test]
+    fn only_the_browse_footer_gets_or_install() {
+        let shell = FOOTER.replace(
+            "launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9",
+            "launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9",
+        );
+        assert_eq!(ours_as_shell(FOOTER), shell);
+        // The filter footer says `launch` in both programs; so does the `1-9 launch` hint.
+        let filter = " \x1b[34mtype\x1b[0m\x1b[2m filter\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m";
+        assert_eq!(ours_as_shell(filter), filter);
+        assert_eq!(ours_as_shell(&shell), shell);
+    }
+
+    #[test]
+    fn the_shells_install_line_is_emptied_and_nothing_else() {
+        let line = " \x1b[2mInstall: https://d.example\x1b[0m\r\n";
+        assert_eq!(shell_as_ours(line), "\r\n");
+        assert_eq!(shell_as_ours(" \x1b[2mInstall: x\x1b[0m\n"), "\n");
+        for same in [
+            " Not installed one\r\n",
+            " Install: plain text\r\n",
+            "\r\n",
+            " \x1b[2mInstall: cut",
+        ] {
+            assert_eq!(shell_as_ours(same), same);
+        }
+    }
+
+    #[test]
+    fn a_whole_frame_is_mapped_line_by_line() {
+        let ours = format!("top\r\n{UNSELECTED}\r\n{FOOTER}");
+        let shell = format!("top\r\n{UNSELECTED_SHELL}\r\n{}", ours_as_shell(FOOTER));
+        assert_eq!(map_lines(&ours, ours_as_shell), shell);
+    }
 }
