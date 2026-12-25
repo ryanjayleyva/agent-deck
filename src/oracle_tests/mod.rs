@@ -10,7 +10,6 @@ mod boxdraw;
 mod browser_layout;
 mod browser_model;
 mod browser_window;
-mod handoff;
 mod keys;
 mod login_path;
 mod naming;
