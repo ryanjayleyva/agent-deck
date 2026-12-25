@@ -31,8 +31,6 @@ pub struct Picker {
     pub view: Vec<Row>,
     /// Index into `agents`, `None` when nothing matches the filter.
     pub selected: Option<usize>,
-    /// The agent launched last time, when it is installed and still listed.
-    pub last_used: Option<usize>,
     /// The not installed group is expanded.
     pub show_missing: bool,
     /// The user is typing a filter.
@@ -81,7 +79,6 @@ impl Picker {
             agents,
             view: Vec::new(),
             selected: None,
-            last_used: None,
             // Nothing installed would leave nothing to select.
             show_missing: installed_count == 0,
             filtering: false,
@@ -108,7 +105,6 @@ impl Picker {
             .iter()
             .position(|a| a.def.name == name && a.binary.is_some());
         if let Some(i) = found {
-            self.last_used = Some(i);
             if self.view.contains(&Row::Agent(i)) {
                 self.selected = Some(i);
             }
@@ -409,9 +405,9 @@ mod tests {
     fn last_used_selects_only_when_installed_and_listed() {
         let mut p = code_picker();
         p.select_last_used("OpenCode");
-        assert_eq!((p.selected, p.last_used), (Some(1), Some(1)));
+        assert_eq!(p.selected, Some(1));
         p.select_last_used("Aider");
-        assert_eq!((p.selected, p.last_used), (Some(1), Some(1)));
+        assert_eq!(p.selected, Some(1));
         p.select_last_used("nobody");
         assert_eq!(p.selected, Some(1));
     }
