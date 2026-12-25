@@ -1,282 +1,256 @@
-# rex-agent-launcher
+# agent-deck
 
-![Rex agent launcher](assets/rex-agent-launcher-preview.png)
+agent-deck starts a terminal coding agent with one keypress and hands your work from one agent to another. Browse your earlier sessions, press Enter, and it copies a prompt that points the next agent at the old transcript. Paste it into any agent that can read files and it picks up the task where the last one stopped.
 
-Step-by-step setup: [I Built a Rex Launcher for Terminal Coding Agents](https://rjleyva.com/posts/rex/i-built-a-rex-launcher-for-terminal-coding-agents/)
+It supports Claude Code, OpenCode and Pi. It runs on macOS only. It has key bindings for [Rex](https://www.superlogical.com/rex/docs) and WezTerm, and `agent-deck pick` works in any terminal.
 
-A launcher for [Rex](https://www.superlogical.com/rex/docs) that starts the
-terminal coding agent you prefer with one keypress, and hands your work from one
-agent to another without starting over. Hit a usage limit or want a second
-opinion? Browse your sessions `ctrl+a>shift+[`, press `enter`, and paste the
-prompt it copies into any other agent. It reads the earlier transcript and
-picks up the task where the last agent stopped.
-
-The picker opens as a popup or as a pane beside your work, filters by name, and
-starts the agent in the focused pane's directory. It remembers your last pick
-and can pass extra arguments such as `--resume`. Claude Code, Pi and OpenCode
-are supported out of the box, with a menu to install the ones you don't have
-yet, and you can add your own with one line in `agents.conf`.
-
-Runs on macOS and Linux. Requires `zsh` (`apt install zsh`, `dnf install zsh`,
-or `pacman -S zsh` on Linux).
-
-The launcher hasn't been tried by hand on a Linux machine. Please
-[open an issue][issues] if something is off.
+agent-deck does not install agents. Install the ones you want yourself.
 
 ## Features
 
-- Hand a session to any other agent: browse your sessions in a pane on the
-  left, preview one, and copy a prompt that points the next agent at it. See
-  [Hand off a session to another agent](#hand-off-a-session-to-another-agent).
-- Installed agents are listed first. The rest sit in a collapsed "Not installed"
-  group.
-- Install a missing agent from the picker with Homebrew or curl.
-- Type to filter the list by name.
-- The agent you launched last is preselected and tagged `(Last used)`.
-- Add your own agents in [`agents.conf`](agents.conf), one line each.
+- **Hand off a session.** `agent-deck sessions` lists the sessions of all three agents, grouped by project, with a preview of the latest messages. Enter copies a prompt for the selected one.
+- **Agent picker.** `agent-deck pick` lists your agents, filters as you type, and starts the one you choose in the current directory. The agent you launched last starts selected.
+- **Extra arguments.** `ctrl+e` asks for arguments such as `--continue` before launching.
+- **Your own agents.** Add a line to an agents file to list any other command.
+- **Same keys in Rex and WezTerm.** The session browser opens at the far left of the window, the picker at the far right, and your editor stays in the middle.
 
-## Get started
+## Requirements
 
-Clone the repo into your Rex config directory, add one line to
-`~/.config/rex/init.lua`, and reload:
+- macOS.
+- Rust 1.88 or newer, to build it.
+- Rex or WezTerm, if you want the key bindings.
+- `sqlite3`, only to read OpenCode sessions. macOS includes `/usr/bin/sqlite3`.
 
-```bash
-git clone https://github.com/ryanjayleyva/rex-agent-launcher \
-  ~/.config/rex/rex-agent-launcher
+## Install
+
+Clone the repository, then build the binary with either command:
+
+```sh
+cargo build --release    # target/release/agent-deck
+cargo install --path .   # ~/.cargo/bin/agent-deck
+```
+
+The terminal modules look for the binary like this. If the `bin` option is set, that file is used and nothing else is tried. Otherwise the order is `agent-deck` on your `PATH`, `~/.cargo/bin/agent-deck` (or `$CARGO_HOME/bin`), then `target/release/agent-deck` in the repository. If none exists, the pane prints the install commands and waits for Enter.
+
+### Rex
+
+Link the repository where Rex's `require` looks, then load the module:
+
+```sh
+ln -s /path/to/agent-deck ~/.config/rex/agent-deck
 ```
 
 ```lua
-require("rex-agent-launcher").setup()
+-- ~/.config/rex/init.lua
+require("agent-deck.integrations.rex").setup()
 ```
 
-```bash
-rex config check
-rex config reload
+Run `rex config check`, then `rex config reload`. Options and details: [docs/integration/rex.md](docs/integration/rex.md).
+
+### WezTerm
+
+Link the repository where WezTerm's `require` looks, then load the module:
+
+```sh
+ln -s /path/to/agent-deck ~/.config/wezterm/agent-deck
 ```
-
-Press `ctrl+a>shift+y` for the popup or `ctrl+a>shift+u` for the pane, pick an
-agent and press `enter`. `ctrl+a>x` closes either one.
-
-If an agent shows as "Not installed" but it is, check that `which <agent>` works
-in a fresh terminal. The launcher reads your shell's `PATH`, including
-`~/.zshrc`.
-
-## Change the keys
-
-The launcher binds four keys. Each is an option you pass to `setup()`:
-
-| Option         | Default          | Opens                   | Action              |
-| -------------- | ---------------- | ----------------------- | ------------------- |
-| `popup_key`    | `ctrl+a>shift+y` | picker as a popup       | `launch_agent`      |
-| `pane_key`     | `ctrl+a>shift+u` | picker in a right pane  | `launch_agent_pane` |
-| `sessions_key` | `ctrl+a>shift+[` | session browser         | `browse_sessions`   |
-| `close_key`    | `ctrl+a>x`       | closes the focused pane | `pane.close`        |
-
-Pass any of them to `setup()` to change it, or `false` to skip the binding and
-use your own `rex.bind` with the action from the table:
 
 ```lua
-require("rex-agent-launcher").setup({
-  popup_key = "ctrl+space>a",
-  close_key = false,
-})
-rex.bind("ctrl+b>x", "pane.close")
+-- ~/.wezterm.lua
+local wezterm = require("wezterm")
+local config = wezterm.config_builder()
+
+require("agent-deck.integrations.wezterm").apply_to_config(config)
+
+return config
 ```
 
-`ratio` sets the share of the width the existing pane keeps when the picker or
-the session browser opens beside it (0 to 1, default `0.65`):
+Reload the config with `CTRL-SHIFT-R`. Options and details: [docs/integration/wezterm.md](docs/integration/wezterm.md).
 
-```lua
-require("rex-agent-launcher").setup({ ratio = 0.4 })
-```
+### Key bindings
 
-> [!NOTE]
-> `key` was renamed to `popup_key` to describe it better. `key` keeps working
-> through February 2027 and is removed in March 2027. If your `init.lua` still
-> sets `key`, rename it to `popup_key` before then, or the popup will fall back
-> to the default `ctrl+a>shift+y`.
+Both terminals use `ctrl+a` as the prefix by default (in WezTerm only if your config has no leader yet). In WezTerm the three chords are the characters `!`, `@` and `#`, which are `shift+1`, `shift+2` and `shift+3` on a US keyboard.
+
+| Chord | What it does |
+| --- | --- |
+| prefix, `shift+1` | Session browser in a pane at the far left |
+| prefix, `shift+2` | Picker in a pane at the far right |
+| prefix, `shift+3` | Picker as a popup in Rex, in a new tab in WezTerm |
+| prefix, `x` | Close the focused pane |
+
+The prefix takes `ctrl+a` away from your shell or tmux. Change it with the key options, or with `leader` in WezTerm; the troubleshooting section of [docs/integration/wezterm.md](docs/integration/wezterm.md) has more.
+
+In WezTerm, `x` closes the pane without asking and ends any agent running in it. Every key can be changed or turned off; see [docs/integration/](docs/integration/README.md).
+
+### Other terminals
+
+Run `agent-deck pick` or `agent-deck sessions` directly.
 
 ## Picker keys
 
-| Key             | Action                                          |
-| --------------- | ----------------------------------------------- |
-| `j` / `k`       | move down / up (arrow keys work too)            |
-| `enter`         | launch the agent, or choose how to install it   |
-| `1`-`9`         | launch the Nth installed agent                  |
-| `ctrl+e`        | launch with extra arguments, such as `--resume` |
-| `?` / `tab`     | show or hide the agents that are not installed  |
-| `/` or a letter | filter the agents by name                       |
+While browsing:
 
-Any letter except `j` and `k` starts a filter and becomes its first
-character. Press `/` first to filter by a name that starts with one of those.
+| Key | Action |
+| --- | --- |
+| `j` / `k` or the arrow keys | Move the selection |
+| `enter` | Launch the selected agent |
+| `1` to `9` | Launch the agent with that number (the first nine installed agents) |
+| `ctrl+e` | Ask for arguments, then launch |
+| `/` | Start filtering |
+| any other letter | Start filtering with that letter (`j` and `k` move) |
+| `?` or `tab` | Show or hide the "Not installed" list |
+| `ctrl+c` | Quit |
 
-While you filter:
+While filtering, text narrows the list to agents with a word that starts with what you typed. The up and down arrows (or `ctrl+p` and `ctrl+n`) move, `enter` and `ctrl+e` work as above, `backspace` deletes a character, and `esc` clears the filter.
 
-| Key           | Action                                         |
-| ------------- | ---------------------------------------------- |
-| any character | add to the filter (digits too)                 |
-| `up` / `down` | move (`ctrl+p` / `ctrl+n` work too)            |
-| `enter`       | launch the selected agent                      |
-| `ctrl+e`      | launch it with extra arguments                 |
-| `backspace`   | delete a character, or stop filtering if empty |
-| `esc`         | clear the filter and show the full list        |
+Agents that are not installed are listed under a "Not installed" heading. `enter` and `ctrl+e` do nothing on them. If none of your agents is installed, that list is open by default.
 
-## Install an agent
+`ctrl+e` shows a hint with common options for the selected agent, then asks for a line of arguments. An empty line cancels. The agent starts in the directory the picker was opened in.
 
-Press `enter` on an agent that is not installed to open the install menu. It
-lists the ways to install that agent on your OS, and always ends with its
-install page. Use `j` / `k` to move, `enter` to install, and `esc` to cancel.
-The install runs in the picker, and when it finishes the agent moves to the
-"Installed" group, ready to launch.
+## Add your own agents
 
-| Method       | macOS                                        | Linux                                     |
-| ------------ | -------------------------------------------- | ----------------------------------------- |
-| Homebrew     | formulae and casks, when `brew` is installed | formulae only, when `brew` is on `PATH`   |
-| curl         | the vendor's install script                  | the vendor's install script               |
-| Install page | opens the docs in your browser               | opens the docs, or prints the URL         |
+An agents file has one agent per line:
 
-- Homebrew on Linux has no casks, so the agents that macOS installs with a cask
-  are curl-only there.
-- Which methods appear depends on the agent and your OS.
-- Some installers change `PATH` for new shells only. If the picker says the
-  agent is installed but not on `PATH`, open a new shell.
-
-## Launch with arguments
-
-Press `ctrl+e` on an agent to type extra arguments before it starts, for
-example to resume a session. The text is split like a shell would, so quoted
-values stay together. A hint line above the prompt lists the arguments that
-agent accepts. Press `enter` on an empty line (or `ctrl+d`) to cancel and go
-back to the list.
-
-> [!NOTE]
-> The picker starts the agent in the focused pane's directory, and a resume
-> only works for sessions from that project (or other worktrees of the same
-> repo). In Claude Code you can press `ctrl+a` in the `--resume` list to see
-> sessions from every project, but selecting one from a different project
-> doesn't resume it. Claude Code copies a `cd <dir> && claude --resume <id>`
-> command to your clipboard instead, and may exit. To resume it, open the
-> picker in that project's directory, or run `claude --resume <session-id>`
-> with the ID. Other agents may behave differently.
-
-Arguments go straight to the agent, so what works depends on the agent. The
-agents don't share one flag. Run `<agent> --help` to see what yours accepts.
-
-| Agent        | Continue the last session | Pick a session                       | Other examples             |
-| ------------ | ------------------------- | ------------------------------------ | -------------------------- |
-| Claude Code  | `--continue`              | `--resume`                           | `--model <alias>`          |
-| OpenCode     | `--continue`              | `--session <id>`                     | `--model <provider/model>` |
-| Pi           | `--continue`              | `--resume`                           | `--model <pattern>`        |
-
-This table comes from each agent's official docs and can change between
-versions. The Claude Code flags were also checked against `claude --help`.
-
-## Hand off a session to another agent
-
-Resuming only works inside the agent that started the session. To give a
-different agent the context of an earlier session, press `ctrl+a>shift+[`. It
-opens a browser of your sessions in a pane on the left, the same size as the
-picker's pane on the right.
-
-```text
-╭───────────────────────────────────────╮
-│ Claude Sessions                       │
-├─ ~/Developer/my-app (2) ──────────────┤
-│ 2m   Add the session browser          │
-│ 1d   fix the login redirect           │
-├───────────────────────────────────────┤
-│ Pi Sessions                           │
-├─ ~/Developer/my-app (1) ──────────────┤
-│ 2h   Fix login bug                    │
-╰───────────────────────────────────────╯
+```
+Display name|binary[,alt-binary]|url[|description[|args hint]]
 ```
 
-Each agent has a section, in alphabetical order. In a section every project folder is a group, with the one for the focused
-pane's directory first. Each row shows how long ago the session was last used
-and its title: the one the agent gave it, or else your first message. A section
-only shows up when that agent has sessions.
+For example:
 
-| Section     | Sessions are read from                                      | Title                                                      |
-| ----------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
-| Claude Code | `~/.claude/projects` (`$CLAUDE_CONFIG_DIR/projects` if set) | the one Claude Code gave it, else your first message       |
-| OpenCode    | the SQLite database `~/.local/share/opencode/opencode.db`   | the session title                                          |
-| Pi          | `~/.pi/agent/sessions`                                      | the name you gave it with `/name`, else your first message |
-
-Claude Code, OpenCode and Pi are the agents whose sessions you can browse today.
-Any agent that can read a file can receive the prompt. OpenCode needs
-[`sqlite3`](https://sqlite.org), which macOS includes, and `jq`.
-
-A Pi session is a tree in one file, so the preview also shows a branch you went
-back from.
-
-| Key         | Action                                                      |
-| ----------- | ----------------------------------------------------------- |
-| `j` / `k`   | move down / up (arrow keys work too)                        |
-| `g` / `G`   | jump to the first / last session                            |
-| `space`     | show or hide a preview of the session's latest messages     |
-| `enter`     | copy the prompt below and keep the browser open             |
-| `esc`       | close the preview, or close the browser when it is closed   |
-| `q`         | close the browser                                           |
-
-The prompt it copies is:
-
-```text
-Read /Users/you/.claude/projects/<project>/<session-id>.jsonl for context on the previous task.
+```
+Claude Code|claude|https://code.claude.com/docs/en/quickstart||--continue  --resume (pick)  --model <alias>
 ```
 
-For Pi the path is `/Users/you/.pi/agent/sessions/--<project>--/<timestamp>_<session-id>.jsonl`.
-For OpenCode it is
-`/Users/you/.cache/rex-agent-launcher/opencode/<session-id>.jsonl`, a copy of
-the session written when you press `enter`, because OpenCode keeps its sessions
-in a database.
+- The first binary found on your `PATH` is used.
+- `url` is required but is not shown or opened.
+- `description` is shown under the list when the row is selected. Leave it empty to give a hint without one.
+- `args hint` is shown when `ctrl+e` asks for arguments.
+- Blank lines and lines whose first character is `#` are ignored. A malformed line is skipped and the picker says how many.
+- The picker sorts the list by name, so line order does not matter.
 
-A green "Copied" line shows under the preview. The browser stays open, so you
-can paste the prompt into any agent that can read files, for example one you
-open with `ctrl+a>shift+u`, and come back for another session. Close it with
-`q`.
+The file that ships with agent-deck is [agents.conf](agents.conf). When you run `agent-deck pick` yourself, it reads `~/.config/agent-deck/agents.conf` (or `$XDG_CONFIG_HOME/agent-deck/agents.conf`) if that file exists, and the built-in list otherwise. `agent-deck pick --config <path>` reads that file instead.
 
-Titles and the preview need [`jq`](https://jqlang.org). Without it the rows show
-the session ID and the preview says to install it.
+The Rex and WezTerm modules always pass `--config` with the `agents.conf` in the repository, so they do not read `~/.config/agent-deck/agents.conf`. To use your own file there, set the `agents` option to its path.
 
-To change the key, see [Change the keys](#change-the-keys). The pane uses the
-same `ratio` as the picker.
+The agent you launched last is remembered in `~/.local/state/agent-deck/last` (or under `$XDG_STATE_HOME`).
 
-> [!WARNING]
-> The prompt only holds the path, but the transcript it points to has everything
-> that was shown in that session, including any tokens or secrets. It never
-> leaves your machine unless the agent you paste it into sends it to its model.
-> For Claude Code and Pi that is the transcript the agent already keeps. For
-> OpenCode, a copy of the session's messages is written to
-> `~/.cache/rex-agent-launcher/opencode` (readable only by you) and stays there
-> until you delete it.
+## Hand off a session
 
-Without Rex, [`bin/handoff`](bin/handoff) prints and copies the same prompt. It
-uses the Claude Code session it runs in, or else the most recent one for the
-current directory, or the session ID or `.jsonl` transcript file you pass. Add
-`--agent pi` or `--agent opencode` to look in their sessions instead. Neither
-sets a session ID in its environment, so they use the most recent session for
-the current directory, or the ID or file you pass. For OpenCode this runs
-[`bin/opencode-export`](bin/opencode-export).
+Open the browser with the left-pane chord, or run `agent-deck sessions`. It lists Claude Code, OpenCode and Pi sessions, grouped by agent and project, with the project of the current directory first. Each session shows its title, or its id if it has none.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` or the arrow keys | Move the selection |
+| `g` / `G` | Jump to the first or last session |
+| `space` | Show or hide a preview of the latest messages |
+| `enter` | Copy the handoff prompt |
+| `q` or `esc` | Quit (`esc` first closes the preview) |
+| `ctrl+c` | Quit |
+
+The prompt is one line and has the same form for every agent (the path is put in double quotes if it contains spaces):
+
+```
+Read /path/to/transcript.jsonl for context on the previous task.
+```
+
+It is copied with `pbcopy` and also sent to your terminal as an OSC 52 clipboard request. Paste it into the agent you want to continue with.
+
+Where the transcript comes from:
+
+- Claude Code: the session file under `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`).
+- Pi: the session file under `~/.pi/agent/sessions`.
+- OpenCode keeps sessions in a SQLite database, not in files. agent-deck reads the database with `sqlite3`, read-only, and writes a copy of the session to `~/.cache/agent-deck/opencode/<id>.jsonl` (or under `$XDG_CACHE_HOME`). The folder is mode 700 and the file mode 600. The copy holds the user and assistant text; reasoning and tool output are left out. The database is `~/.local/share/opencode/opencode.db` unless `$XDG_DATA_HOME` or `$OPENCODE_DB` says otherwise.
+
+**Transcripts can contain secrets.** Nothing is copied into the prompt, only the path, but the transcript holds everything that was shown in the session, such as tokens and file contents. Read it before you point an agent you do not trust at it.
+
+## Command line
+
+```
+agent-deck <pick|sessions|handoff|export> [args]
+```
+
+`agent-deck handoff` prints the prompt and copies it to the clipboard, without the browser:
+
+```
+agent-deck handoff [--agent claude|opencode|pi] [session-id | transcript-file]
+```
+
+- `--agent` says whose sessions an id, or the current directory, is looked up in. The default is Claude Code. It makes no difference for a transcript file.
+- A transcript file is a path ending in `.jsonl`. It is used as it is, made absolute.
+- With no argument, a Claude Code handoff uses `$CLAUDE_CODE_SESSION_ID` when it is set (inside a Claude Code session), otherwise the most recently active session in the current directory. Pi and OpenCode use the current directory.
+- Exit status 1 means no session was found or the arguments were wrong.
+
+`agent-deck export` writes an OpenCode session as a transcript and prints its path:
+
+```
+agent-deck export SESSION-ID
+agent-deck export --directory DIRECTORY
+```
+
+`--directory` picks the most recently updated top-level session started in that directory. The first line of the file describes the session, and each following line is one message:
+
+```
+{"type":"session","id":...,"directory":...,"title":...}
+{"type":"message","role":"user"|"assistant","text":"..."}
+```
 
 ## Update
 
-```bash
-git -C ~/.config/rex/rex-agent-launcher pull
-rex config reload
+```sh
+git pull
+cargo install --path . --force   # or: cargo build --release
 ```
+
+Your Rex or WezTerm config does not change.
 
 ## Uninstall
 
-Remove the `require` line from `~/.config/rex/init.lua` and reload.
+Remove the link you made (`~/.config/rex/agent-deck` or `~/.config/wezterm/agent-deck`) and the `require` lines from your terminal config. Then remove the binary and the files agent-deck wrote:
+
+```sh
+cargo uninstall agent-deck
+rm -rf ~/.local/state/agent-deck ~/.cache/agent-deck
+```
+
+Delete `~/.config/agent-deck` too if you created an agents file there. Delete the clone if you no longer want it.
+
+## Troubleshooting
+
+**An agent shows as "Not installed" but it is installed.** agent-deck finds agents on your `PATH`, and it asks your login shell (`$SHELL`, else `zsh`) for that `PATH`, so entries added in `~/.zshrc` or `~/.bashrc` count. If the shell takes more than 3 seconds, the current `PATH` is used instead. Check that `which <agent>` works in a fresh terminal. If the binary has another name, add it to the agent's line in your agents file.
+
+**The pane says the binary was not found.** Build or install it as shown above, or set the `bin` option.
+
+**The popup closes at once.** Run `agent-deck pick` in a normal terminal to see the error. A bad `--config` path is reported as "cannot read agents file".
+
+**The OpenCode sessions are missing, or copying one fails.** Check that `sqlite3` is on your `PATH` and that the OpenCode database exists at the path above.
+
+**Nothing is copied.** The browser says whether `pbcopy` worked. If it did not, it still asks the terminal to copy, and whether that worked cannot be seen.
+
+## Development
+
+```sh
+cargo build
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+Many tests compare agent-deck byte for byte with the earlier shell version of the launcher, which is frozen at the `shell-final` tag. They need a checkout of that tag and `zsh`, `jq` and `sqlite3`:
+
+```sh
+git worktree add ../agent-deck-shell shell-final
+AGENT_DECK_SHELL_DIR=../agent-deck-shell cargo test
+```
+
+Without `AGENT_DECK_SHELL_DIR` those tests are skipped.
+
+`.githooks/pre-commit` loads both terminal modules and needs `rex` installed. Enable it with `git config core.hooksPath .githooks`.
+
+`bin/`, `lib/`, `sessions/` and `tests/*.sh` are the earlier shell launcher. They are kept for now for the comparison tests and are not part of the Rust binary. CI runs them, along with `cargo fmt --check`, `cargo audit` and `cargo deny` (see [.github/workflows/test.yml](.github/workflows/test.yml)).
 
 ## Feedback
 
-Found a bug or have an idea? [Open an issue][issues] or
-[send a pull request][pulls].
-
-[issues]: https://github.com/ryanjayleyva/rex-agent-launcher/issues
-[pulls]: https://github.com/ryanjayleyva/rex-agent-launcher/pulls
+Open an issue at https://github.com/ryanjayleyva/agent-deck/issues.
 
 ## License
 
-[Apache License 2.0](LICENSE)
+Apache-2.0. See [LICENSE](LICENSE).
