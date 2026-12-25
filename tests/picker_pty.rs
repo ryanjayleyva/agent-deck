@@ -17,7 +17,7 @@ const SHOW_CURSOR: &str = "\x1b[?25h";
 const LAUNCH_RESET: &str = "\x1b[?25h\x1b[2J\x1b[H";
 
 /// A temp dir with a HOME, a PATH holding stub agents `alpha` and `beta` (but not
-/// `gamma`) and stty, and an agents.conf listing them and a fourth, Zeta (`pi`, also missing).
+/// `gamma`) and stty, and an agents.conf listing alpha, beta and gamma (the missing one).
 struct Fixture {
     dir: tempfile::TempDir,
 }
@@ -41,8 +41,7 @@ impl Fixture {
             dir.path().join("agents.conf"),
             "Alpha|alpha|example.invalid/alpha|The first one\n\
              Beta|beta|example.invalid/beta\n\
-             Gamma|gamma|example.invalid/gamma\n\
-             Zeta|pi|example.invalid/zeta\n",
+             Gamma|gamma|example.invalid/gamma\n",
         )
         .unwrap();
         Self { dir }
@@ -257,20 +256,39 @@ fn enter_launches_the_selected_agent() {
     run.assert_launched(&fixture, "Beta");
 }
 
-#[test]
-fn enter_on_a_missing_agent_opens_the_install_menu_and_keeps_running() {
+/// Select Gamma, the agent that is not installed, and press `keys` on it. Nothing may happen:
+/// no prompt, no launch, nothing remembered, and the picker keeps running.
+fn assert_nothing_happens_on_the_missing_agent(keys: &[u8]) {
     let fixture = Fixture::new();
     let mut run = Run::start(fixture.command());
-    // Tab shows the agents that are not installed; Alpha, Beta, Gamma, then Zeta. Zeta is a
-    // binary the install menu knows. Enter on Gamma would open its page in a real browser,
-    // so no test may press enter (or ctrl+e) on it.
-    run.send(b"\tjjj\r");
-    run.wait_for("Install Zeta with");
-    thread::sleep(Duration::from_millis(200));
+    // Tab shows the agents that are not installed: Alpha, Beta, then Gamma.
+    run.send(b"\tjj");
+    run.wait_for("Gamma (Not Installed)");
+    let seen = run.bytes_seen();
+    run.send(keys);
+    thread::sleep(Duration::from_millis(300));
+    let after = run.text_after(seen);
+    assert!(!after.contains("Arguments for"), "{after:?}");
+    assert!(!after.contains("AGENT-RAN"), "{after:?}");
+    assert!(!after.contains(LAUNCH_RESET), "{after:?}");
     assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
     assert!(!fixture.state_file().exists());
+    // Still working: a key moves the selection and the picker draws again.
+    let seen = run.bytes_seen();
+    run.send(b"k");
+    run.wait_after(seen, "\x1b[2J");
     run.send(&[3]);
     run.finish_restored(1);
+}
+
+#[test]
+fn enter_on_a_missing_agent_does_nothing() {
+    assert_nothing_happens_on_the_missing_agent(b"\r");
+}
+
+#[test]
+fn ctrl_e_on_a_missing_agent_does_nothing() {
+    assert_nothing_happens_on_the_missing_agent(b"\x05");
 }
 
 #[test]
@@ -539,23 +557,6 @@ fn a_resize_redraws_at_the_new_size_without_a_key() {
 }
 
 #[test]
-fn a_resize_keeps_the_install_menu_and_the_picker_working() {
-    let fixture = Fixture::new();
-    let mut run = Run::start(fixture.command());
-    run.send(b"\tjjj\r");
-    run.wait_for("Install Zeta with");
-    let seen = run.bytes_seen();
-    run.resize_small();
-    run.wait_after(seen, "Install Zeta with");
-    // The picker still takes keys after the redraw.
-    let seen = run.bytes_seen();
-    run.send(b"\x1b[A");
-    run.wait_after(seen, "\x1b[2J");
-    run.send(&[3]);
-    run.finish_restored(1);
-}
-
-#[test]
 fn the_login_shell_path_finds_the_agent_and_reaches_it() {
     let fixture = Fixture::new();
     let dir = fixture.dir.path();
@@ -680,17 +681,6 @@ fn a_resize_keeps_the_message_and_the_picker_working() {
     let seen = run.bytes_seen();
     run.resize_small();
     run.wait_after(seen, "Unterminated quote");
-    run.send(&[3]);
-    run.finish_restored(1);
-}
-
-#[test]
-fn ctrl_e_on_a_missing_agent_opens_the_install_menu() {
-    let (fixture, mut run) = args_fixture_run();
-    run.send(b"\tjjj\x05");
-    run.wait_for("Install Zeta with");
-    assert!(!run.text().contains("Arguments for"));
-    assert!(!fixture.state_file().exists());
     run.send(&[3]);
     run.finish_restored(1);
 }
