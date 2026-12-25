@@ -104,10 +104,10 @@ impl Picker {
             .agents
             .iter()
             .position(|a| a.def.name == name && a.binary.is_some());
-        if let Some(i) = found {
-            if self.view.contains(&Row::Agent(i)) {
-                self.selected = Some(i);
-            }
+        if let Some(i) = found
+            && self.view.contains(&Row::Agent(i))
+        {
+            self.selected = Some(i);
         }
     }
 

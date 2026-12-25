@@ -50,18 +50,17 @@ pub fn latest_messages(path: &Path, count: usize) -> Vec<String> {
         let mut out = Vec::new();
         if typed == Some("user")
             && value.pointer("/origin/kind").and_then(|k| k.as_str()) == Some("human")
+            && let Some(text) = value.pointer("/message/content").and_then(|c| c.as_str())
         {
-            if let Some(text) = value.pointer("/message/content").and_then(|c| c.as_str()) {
-                out.push(format!("you: {}", flat(text)));
-            }
+            out.push(format!("you: {}", flat(text)));
         }
         if typed == Some("assistant") {
             let blocks = value.pointer("/message/content").and_then(|c| c.as_array());
             for block in blocks.into_iter().flatten() {
-                if block.get("type").and_then(|t| t.as_str()) == Some("text") {
-                    if let Some(text) = block.get("text").and_then(|t| t.as_str()) {
-                        out.push(format!("ai: {}", flat(text)));
-                    }
+                if block.get("type").and_then(|t| t.as_str()) == Some("text")
+                    && let Some(text) = block.get("text").and_then(|t| t.as_str())
+                {
+                    out.push(format!("ai: {}", flat(text)));
                 }
             }
         }
