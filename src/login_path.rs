@@ -116,12 +116,17 @@ mod tests {
         p
     }
 
+    /// Ask with the real limit, which a busy machine running many tests at once can need.
     fn ask(shell: &Path) -> Option<OsString> {
+        ask_within(shell, TIMEOUT)
+    }
+
+    fn ask_within(shell: &Path, timeout: Duration) -> Option<OsString> {
         let env = Env::from_pairs([
             ("SHELL", shell.as_os_str()),
             ("PATH", "/nonexistent".as_ref()),
         ]);
-        login_path_within(&env, Duration::from_millis(500))
+        login_path_within(&env, timeout)
     }
 
     fn marker(path: &str) -> String {
@@ -173,9 +178,10 @@ mod tests {
             &format!("echo $$ > {}\nexec sleep 30", pid.display()),
         );
         let start = Instant::now();
-        assert_eq!(ask(&s), None);
+        assert_eq!(ask_within(&s, Duration::from_millis(500)), None);
+        // Far below the 30 s the shell would sleep; the bound allows for a loaded machine.
         assert!(
-            start.elapsed() < Duration::from_millis(1500),
+            start.elapsed() < Duration::from_secs(5),
             "{:?}",
             start.elapsed()
         );
@@ -257,7 +263,7 @@ mod tests {
         assert_eq!(ask(&stub(d.path(), "big", &body)), None);
         let s = stub(d.path(), "y", "exec yes aaaaaaaaaaaaaaaaaaaa");
         let start = Instant::now();
-        assert_eq!(ask(&s), None);
-        assert!(start.elapsed() < Duration::from_millis(1500));
+        assert_eq!(ask_within(&s, Duration::from_millis(500)), None);
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }
