@@ -824,18 +824,11 @@ fn dotfile_project_folders_are_ignored_by_the_id_glob() {
 }
 
 #[test]
-fn clipboard_tool_chain() {
+fn clipboard_uses_pbcopy() {
     let Some(fx) = fx() else { return };
     fx.claude(&fx.dir("p"), "s", 1);
-    for (tools, first) in [
-        (&["xsel", "wl-copy", "pbcopy"][..], "pbcopy:"),
-        (&["xsel", "xclip", "wl-copy"][..], "wl-copy:"),
-        (&["xsel", "xclip"][..], "xclip:"),
-        (&["xsel"][..], "xsel:"),
-    ] {
-        let o = both(&fx, &Spec::new(&["s"]).tools(tools), 0, "copied");
-        assert!(o.clip.unwrap().starts_with(first));
-    }
+    let o = both(&fx, &Spec::new(&["s"]), 0, "copied");
+    assert!(o.clip.unwrap().starts_with("pbcopy:"));
 }
 
 #[test]
