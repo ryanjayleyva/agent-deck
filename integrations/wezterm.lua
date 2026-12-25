@@ -26,7 +26,7 @@
 --                 ~/.cargo/bin/agent-deck (cargo install --path .), else
 --                 target/release/agent-deck next to this file (cargo build --release)
 --   agents        path to your own agents file (see agents.conf).
---                 Default: agents.conf next to this file
+--                 Default: agents.conf in the repo folder (the one above integrations/)
 --   leader        { key, mods, timeout_milliseconds } set only when your config
 --                 has no leader yet. Default { key = "a", mods = "CTRL", timeout_milliseconds = 1000 }
 --   sessions_key  key pressed after the leader for the session browser, or false
