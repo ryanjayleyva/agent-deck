@@ -671,6 +671,20 @@ fn an_unterminated_quote_shows_a_message_and_launches_nothing() {
 }
 
 #[test]
+fn a_resize_keeps_the_message_and_the_picker_working() {
+    let (_fixture, mut run) = args_fixture_run();
+    run.send(b"\x05");
+    run.wait_for("empty to cancel");
+    run.send(b"'oops\r");
+    run.wait_for("Unterminated quote in the arguments.");
+    let seen = run.bytes_seen();
+    run.resize_small();
+    run.wait_after(seen, "Unterminated quote");
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
 fn ctrl_e_on_a_missing_agent_opens_the_install_menu() {
     let (fixture, mut run) = args_fixture_run();
     run.send(b"\tjjj\x05");
