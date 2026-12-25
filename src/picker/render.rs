@@ -41,12 +41,11 @@ const LOGO: [&str; 3] = ["  ▄█  ▄█  ▄█", "▄█▀ ▄█▀ ▄█
 /// it counts characters.
 fn launch_dir(cwd: &str, home: Option<&str>, columns: usize) -> String {
     let mut dir = cwd.to_string();
-    if let Some(home) = home.filter(|h| !h.is_empty()) {
-        if let Some(rest) = cwd.strip_prefix(home)
-            && (rest.is_empty() || rest.starts_with('/'))
-        {
-            dir = format!("~{rest}");
-        }
+    if let Some(home) = home.filter(|h| !h.is_empty())
+        && let Some(rest) = cwd.strip_prefix(home)
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        dir = format!("~{rest}");
     }
     let len = dir.chars().count() as i64;
     let max = columns as i64 - 1 - LAUNCH_LABEL.len() as i64;

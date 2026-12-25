@@ -84,10 +84,10 @@ pub fn latest_messages(path: &Path, count: usize) -> Vec<String> {
             }
             Some("assistant") => {
                 for block in content.as_array().into_iter().flatten() {
-                    if block.get("type").and_then(Value::as_str) == Some("text") {
-                        if let Some(text) = block.get("text").and_then(Value::as_str) {
-                            out.push(format!("ai: {}", flat(text)));
-                        }
+                    if block.get("type").and_then(Value::as_str) == Some("text")
+                        && let Some(text) = block.get("text").and_then(Value::as_str)
+                    {
+                        out.push(format!("ai: {}", flat(text)));
                     }
                 }
             }
