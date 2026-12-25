@@ -147,6 +147,52 @@ impl Terminal {
         self.size
     }
 
+    /// Show `prompt` and read one line in cooked mode (echo, editing, ctrl+d), then go
+    /// back to the keys mode. At most `max + 1` bytes are kept, the rest of the line is
+    /// dropped. `None` is the end of the input (ctrl+d on an empty line) or a signal.
+    /// The terminal is back in keys mode on every path, errors included.
+    pub fn read_line(&mut self, prompt: &str, max: usize) -> io::Result<Option<String>> {
+        let original = self.saved.lock().ok().and_then(|s| s.clone());
+        if let Some(modes) = &original {
+            stty(&[modes])?;
+        }
+        write_out(&format!("\x1b[?25h{prompt}"));
+        let line = self.read_cooked_line(max);
+        if original.is_some() {
+            let raw = stty(&["-icanon", "-echo", "-isig", "min", "0", "time", "1"]);
+            write_out("\x1b[?25l");
+            raw?;
+        }
+        line
+    }
+
+    fn read_cooked_line(&mut self, max: usize) -> io::Result<Option<String>> {
+        let (mut line, mut buf) = (Vec::new(), [0u8; 1]);
+        loop {
+            match self.input.read(&mut buf) {
+                Ok(1) if buf[0] == b'\n' => break,
+                Ok(1) => {
+                    if line.len() <= max {
+                        line.push(buf[0]);
+                    }
+                }
+                Ok(_) => {
+                    if line.is_empty() {
+                        return Ok(None);
+                    }
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                    if self.signaled() {
+                        return Ok(None);
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Some(String::from_utf8_lossy(&line).into_owned()))
+    }
+
     /// Put the terminal back as it was and show the cursor. Safe to call twice.
     /// Call it before `exec`, because `Drop` does not run then.
     pub fn restore(&mut self) {
