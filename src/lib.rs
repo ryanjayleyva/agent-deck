@@ -6,10 +6,8 @@ pub mod env;
 pub mod error;
 mod fsutil;
 pub mod handoff;
-pub mod install;
 pub mod login_path;
 pub mod naming;
-pub mod open_url;
 pub mod opencode;
 pub mod picker;
 pub mod sessions;
@@ -22,10 +20,10 @@ pub use error::{Error, Result};
 pub use handoff::Handoff;
 
 /// Subcommands, in the order they are listed in the usage text.
-pub const SUBCOMMANDS: [&str; 5] = ["pick", "sessions", "handoff", "export", "install"];
+pub const SUBCOMMANDS: [&str; 4] = ["pick", "sessions", "handoff", "export"];
 
 /// Usage text printed when the command line is wrong.
-pub const USAGE: &str = "usage: agent-deck <pick|sessions|handoff|export|install> [args]";
+pub const USAGE: &str = "usage: agent-deck <pick|sessions|handoff|export> [args]";
 
 /// What a subcommand wants done: print `stdout`, and copy `clipboard` if set.
 #[derive(Debug, PartialEq, Eq)]
@@ -38,8 +36,8 @@ pub struct Output {
     pub exit_code: i32,
 }
 
-/// Run one subcommand. `pick`, `sessions`, `handoff` and `export` are real; the rest are stubs
-/// until their slice lands. The caller prints and copies the output.
+/// Run one subcommand. Anything but `pick`, `sessions`, `handoff` and `export` is a usage error.
+/// The caller prints and copies the output.
 pub fn run(args: &[String], env: &Env) -> Result<Output> {
     match args.first().map(String::as_str) {
         Some("handoff") => {
@@ -65,9 +63,6 @@ pub fn run(args: &[String], env: &Env) -> Result<Output> {
             clipboard: None,
             exit_code: picker::run(&args[1..], env)?,
         }),
-        Some(cmd) if SUBCOMMANDS.contains(&cmd) => Err(Error::Failed(format!(
-            "agent-deck: {cmd} is not implemented yet"
-        ))),
         _ => Err(Error::Usage(USAGE.to_string())),
     }
 }
@@ -90,6 +85,13 @@ mod tests {
     fn run_unknown_command_prints_usage() {
         let err = run(&args(&["bogus"]), &Env::default()).unwrap_err();
         assert_eq!(err.to_string(), USAGE);
+    }
+
+    #[test]
+    fn install_is_an_unknown_command() {
+        let err = run(&args(&["install", "claude"]), &Env::default()).unwrap_err();
+        assert_eq!(err.to_string(), USAGE);
+        assert!(!SUBCOMMANDS.contains(&"install"));
     }
 
     #[test]

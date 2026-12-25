@@ -6,14 +6,10 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::menu::{Menu, MenuEvent, MenuRow};
-use super::model::Agent;
 use super::render::{Screen, render};
 use super::{Picker, installed_binary, load_config, read_last, remember};
 use crate::env::Env;
 use crate::error::{Error, Result};
-use crate::install::{self, Way};
-use crate::open_url::open_url;
 use crate::text::scrub_control_chars;
 use crate::tui::keys::{Key, read_key};
 use crate::tui::style::Style;
@@ -25,12 +21,7 @@ use crate::words::{MAX_LINE, split};
 pub struct State {
     pub message: String,
     pub first_visible: usize,
-    /// The install menu while it is open.
-    pub menu: Option<Menu>,
 }
-
-/// Opens a web page; true when it did. `run` passes the real one, tests a fake.
-type Opener<'a> = &'a dyn Fn(&str) -> bool;
 
 /// What a key asks the loop to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +33,11 @@ pub enum Action {
     LaunchWithArguments,
 }
 
+/// Whether the selected agent is installed. Enter and ctrl+e do nothing on one that is not.
+fn can_launch(picker: &Picker) -> bool {
+    picker.selected_agent().is_some_and(|a| a.binary.is_some())
+}
+
 /// Act on a key while browsing or filtering. The message is cleared first.
 pub fn handle_key(picker: &mut Picker, state: &mut State, key: &Key) -> Action {
     state.message.clear();
@@ -50,8 +46,8 @@ pub fn handle_key(picker: &mut Picker, state: &mut State, key: &Key) -> Action {
             Key::Up | Key::Char('\u{10}') => picker.move_selection(-1),
             Key::Down | Key::Char('\u{e}') => picker.move_selection(1),
             Key::Escape => picker.stop_filter(),
-            Key::Char('\n' | '\r') => return Action::Launch,
-            Key::Char('\u{5}') => return Action::LaunchWithArguments,
+            Key::Char('\n' | '\r') if can_launch(picker) => return Action::Launch,
+            Key::Char('\u{5}') if can_launch(picker) => return Action::LaunchWithArguments,
             Key::Char('\u{7f}' | '\u{8}') => picker.delete_filter_character(),
             Key::Char(c) if !c.is_control() => picker.append_to_filter(*c),
             _ => {}
@@ -69,8 +65,8 @@ pub fn handle_key(picker: &mut Picker, state: &mut State, key: &Key) -> Action {
                 return Action::Launch;
             }
         }
-        Key::Char('\n' | '\r') => return Action::Launch,
-        Key::Char('\u{5}') => return Action::LaunchWithArguments,
+        Key::Char('\n' | '\r') if can_launch(picker) => return Action::Launch,
+        Key::Char('\u{5}') if can_launch(picker) => return Action::LaunchWithArguments,
         Key::Char('/') => picker.start_filter(),
         Key::Char(c) if c.is_alphabetic() => {
             picker.start_filter();
@@ -117,15 +113,12 @@ struct LaunchContext<'a> {
     search: &'a Env,
     login_path: Option<&'a OsStr>,
     cwd: &'a str,
-    open: Opener<'a>,
 }
 
 /// Replace the process with the selected agent, started with `cwd` as its `PWD`.
-/// Returns without launching when nothing is selected or the agent is not installed
-/// (the latter sets the message to show).
+/// Returns without launching when nothing is selected or the agent is not installed.
 fn launch(
     picker: &Picker,
-    state: &mut State,
     terminal: &mut Terminal,
     ctx: &LaunchContext,
     arguments: &[String],
@@ -135,7 +128,6 @@ fn launch(
         search,
         login_path,
         cwd,
-        open,
     } = *ctx;
     let Some(agent) = picker.selected_agent() else {
         return Ok(());
@@ -146,7 +138,6 @@ fn launch(
         .as_ref()
         .and_then(|b| search.find_executable(b).map(|p| (b, p)))
     else {
-        begin_install(agent, search, open, state);
         return Ok(());
     };
     remember(env, &agent.def.name);
@@ -163,57 +154,6 @@ fn launch(
     Err(Error::Failed(format!(
         "agent-deck: cannot run {binary}: {err}"
     )))
-}
-
-/// Open the install menu for a missing agent: the ways to install its first binary, then
-/// its install page. With nothing to offer the page is opened right away.
-fn begin_install(agent: &Agent, search: &Env, open: Opener, state: &mut State) {
-    let name = &agent.def.name;
-    let url = &agent.def.url;
-    let primary = agent.def.candidates.first().map_or("", String::as_str);
-    match install::options(primary, search) {
-        Ok(methods) => state.menu = Some(Menu::new(name, methods, url)),
-        _ => {
-            let opened = open(url);
-            state.message = if opened {
-                format!("{name} is not installed. Opened {url} in your browser.")
-            } else {
-                format!("{name} is not installed. Install: {url}")
-            };
-        }
-    }
-}
-
-/// Run the highlighted row of the open menu. The docs row opens the page and closes the menu;
-/// an installer leaves the menu open (see [`run_method`]).
-fn run_choice(state: &mut State, open: Opener) {
-    let Some(row) = state.menu.as_ref().and_then(Menu::current).cloned() else {
-        state.menu = None;
-        return;
-    };
-    if row.way == Way::Docs {
-        // The docs row holds the agent's install page.
-        let url = &row.command;
-        state.menu = None;
-        state.message = if open(url) {
-            format!("Opened {url} in your browser.")
-        } else {
-            format!("Install: {url}")
-        };
-    } else {
-        state.message = run_method(&row);
-    }
-}
-
-/// Run an installer from the menu: `brew install ...` or `curl ... | bash`.
-// Later slice: replace this body with the real run (the command is `row.command`, run in the
-// terminal with its own output, then the list is reloaded). Until then nothing is spawned and
-// the menu stays open.
-fn run_method(row: &MenuRow) -> String {
-    format!(
-        "Running installers comes in a later version. Run it yourself: {}",
-        row.command
-    )
 }
 
 /// The text shown before reading typed arguments. All of it comes from agents.conf and is
@@ -234,7 +174,7 @@ fn arguments_prompt(name: &str, hint: &str, binary: &str, style: &Style) -> Stri
 
 /// Ask for arguments to the selected agent (ctrl+e). `None` means launch nothing: the
 /// line was empty, the input ended, or the line could not be split (a message is set).
-/// A missing agent has nothing to take arguments, so it is left to [`launch`].
+/// A missing agent is never asked ([`handle_key`] does not offer it).
 fn ask_arguments(
     picker: &Picker,
     state: &mut State,
@@ -245,7 +185,7 @@ fn ask_arguments(
         return Ok(None);
     };
     let Some(binary) = &agent.binary else {
-        return Ok(Some(Vec::new()));
+        return Ok(None);
     };
     let prompt = arguments_prompt(&agent.def.name, &agent.def.hint, binary, style);
     let Some(line) = terminal.read_line(&prompt, MAX_LINE)? else {
@@ -312,7 +252,6 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
             truecolor,
             message: &state.message,
             first_visible: state.first_visible,
-            menu: state.menu.as_ref(),
         };
         let frame = render(&screen);
         state.first_visible = frame.first_visible;
@@ -330,17 +269,6 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
         if key == Key::Char('\u{3}') {
             return Ok(1);
         }
-        if let Some(menu) = state.menu.as_mut() {
-            state.message.clear();
-            match menu.handle_key(&key) {
-                MenuEvent::None => {}
-                MenuEvent::Cancel => state.menu = None,
-                MenuEvent::Run => {
-                    run_choice(&mut state, &open_url);
-                }
-            }
-            continue;
-        }
         let arguments = match handle_key(&mut picker, &mut state, &key) {
             Action::None => continue,
             Action::Launch => Vec::new(),
@@ -357,9 +285,8 @@ pub fn run(args: &[String], env: &Env) -> Result<i32> {
             search: &search,
             login_path: login_path.as_deref(),
             cwd: &cwd,
-            open: &open_url,
         };
-        launch(&picker, &mut state, &mut terminal, &ctx, &arguments)?;
+        launch(&picker, &mut terminal, &ctx, &arguments)?;
     }
 }
 
@@ -465,121 +392,26 @@ mod tests {
         assert_eq!(config_source(None, &env), "the built-in agents.conf");
     }
 
-    use std::cell::RefCell;
-
-    /// An agent that is not installed, whose first binary is `binary`.
-    fn missing(binary: &str) -> Agent {
-        let line = format!("Claude Code|{binary}|https://c.example|d\n");
-        let def = parse(&line).agents.remove(0);
-        Picker::new(vec![def], |_| None).agents.remove(0)
-    }
-
-    /// A PATH holding a `brew` that is not run, or nothing.
-    fn search(brew: bool) -> (tempfile::TempDir, Env) {
-        let dir = tempfile::tempdir().unwrap();
-        let env = install::env_with_brew(&dir, brew);
-        (dir, env)
-    }
-
-    /// An opener that records the URLs and answers `opens`.
-    fn fake(opens: bool, seen: &RefCell<Vec<String>>) -> impl Fn(&str) -> bool + '_ {
-        move |url| {
-            seen.borrow_mut().push(url.to_string());
-            opens
+    #[test]
+    fn a_missing_agent_cannot_be_launched_by_enter_or_ctrl_e() {
+        for filtering in [false, true] {
+            let (mut p, mut s) = (picker(), State::default());
+            p.toggle_missing();
+            p.selected = Some(2);
+            assert!(p.selected_agent().is_some_and(|a| a.binary.is_none()));
+            if filtering {
+                press(&mut p, &mut s, Key::Char('/'));
+            }
+            let before = (p.selected, p.filter.clone(), p.filtering, p.show_missing);
+            for key in ['\n', '\r', '\u{5}'] {
+                assert_eq!(press(&mut p, &mut s, Key::Char(key)), Action::None);
+            }
+            assert_eq!(
+                before,
+                (p.selected, p.filter.clone(), p.filtering, p.show_missing)
+            );
+            assert_eq!(s, State::default());
         }
-    }
-
-    fn menu_rows(state: &State) -> Vec<(Way, &str)> {
-        let menu = state.menu.as_ref().unwrap();
-        menu.rows
-            .iter()
-            .map(|r| (r.way, r.command.as_str()))
-            .collect()
-    }
-
-    #[test]
-    fn a_known_agent_opens_the_menu_without_opening_a_page() {
-        let (_dir, env) = search(true);
-        let (seen, mut state) = (RefCell::default(), State::default());
-        begin_install(&missing("claude"), &env, &fake(true, &seen), &mut state);
-        assert_eq!(
-            menu_rows(&state),
-            [
-                (Way::Brew, "brew install --cask claude-code"),
-                (Way::Curl, "curl -fsSL https://claude.ai/install.sh | bash"),
-                (Way::Docs, "https://c.example"),
-            ]
-        );
-        assert_eq!(state.menu.as_ref().unwrap().agent, "Claude Code");
-        assert_eq!(state.menu.as_ref().unwrap().choice, 0);
-        assert!(seen.borrow().is_empty() && state.message.is_empty());
-    }
-
-    #[test]
-    fn without_brew_the_menu_has_curl_and_docs() {
-        let (_dir, env) = search(false);
-        let (seen, mut state) = (RefCell::default(), State::default());
-        begin_install(&missing("pi"), &env, &fake(true, &seen), &mut state);
-        let ways: Vec<_> = menu_rows(&state).iter().map(|r| r.0).collect();
-        assert_eq!(ways, [Way::Curl, Way::Docs]);
-    }
-
-    #[test]
-    fn an_unknown_agent_opens_its_page_at_once() {
-        let (_dir, env) = search(true);
-        let (seen, mut state) = (RefCell::default(), State::default());
-        begin_install(&missing("zz-nope"), &env, &fake(true, &seen), &mut state);
-        assert_eq!(state.menu, None);
-        assert_eq!(*seen.borrow(), ["https://c.example"]);
-        assert_eq!(
-            state.message,
-            "Claude Code is not installed. Opened https://c.example in your browser."
-        );
-        let mut state = State::default();
-        begin_install(&missing("zz-nope"), &env, &fake(false, &seen), &mut state);
-        assert_eq!(
-            state.message,
-            "Claude Code is not installed. Install: https://c.example"
-        );
-    }
-
-    fn open_menu(brew: bool, seen: &RefCell<Vec<String>>, opens: bool) -> State {
-        let (_dir, env) = search(brew);
-        let mut state = State::default();
-        begin_install(&missing("claude"), &env, &fake(opens, seen), &mut state);
-        state
-    }
-
-    #[test]
-    fn the_docs_row_opens_the_page_and_closes_the_menu() {
-        let seen = RefCell::default();
-        let mut state = open_menu(false, &seen, true);
-        state.menu.as_mut().unwrap().handle_key(&Key::Char('j'));
-        run_choice(&mut state, &fake(true, &seen));
-        assert_eq!(*seen.borrow(), ["https://c.example"]);
-        assert_eq!(state.message, "Opened https://c.example in your browser.");
-        assert_eq!(state.menu, None);
-
-        let mut state = open_menu(false, &seen, false);
-        state.menu.as_mut().unwrap().handle_key(&Key::Char('j'));
-        run_choice(&mut state, &fake(false, &seen));
-        assert_eq!(state.message, "Install: https://c.example");
-        assert_eq!(state.menu, None);
-    }
-
-    #[test]
-    fn an_installer_row_runs_nothing_and_keeps_the_menu() {
-        let seen = RefCell::default();
-        let mut state = open_menu(true, &seen, true);
-        let before = state.menu.clone();
-        run_choice(&mut state, &fake(true, &seen));
-        let command = &before.as_ref().and_then(Menu::current).unwrap().command;
-        assert_eq!(
-            state.message,
-            format!("Running installers comes in a later version. Run it yourself: {command}")
-        );
-        assert_eq!(state.menu, before);
-        assert!(seen.borrow().is_empty());
     }
 
     #[test]
