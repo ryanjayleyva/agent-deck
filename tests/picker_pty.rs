@@ -8,14 +8,16 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{CommandBuilder, PtySize};
+
+mod common;
 
 const EXE: &str = env!("CARGO_BIN_EXE_agent-deck");
 const SHOW_CURSOR: &str = "\x1b[?25h";
 const LAUNCH_RESET: &str = "\x1b[?25h\x1b[2J\x1b[H";
 
 /// A temp dir with a HOME, a PATH holding stub agents `alpha` and `beta` (but not
-/// `gamma`) and stty, and an agents.conf listing the three.
+/// `gamma`) and stty, and an agents.conf listing them and a fourth, Zeta (`pi`, also missing).
 struct Fixture {
     dir: tempfile::TempDir,
 }
@@ -28,7 +30,7 @@ impl Fixture {
         for name in ["alpha", "beta"] {
             let stub = bin.join(name);
             // Perl reads the environment as it was received; a shell would correct a stale PWD.
-            let script = "#!/usr/bin/perl\nprint \"AGENT-RAN [@ARGV] $$\\n\";\nprint \"AGENT-PWD $ENV{PWD}\\n\";\nif ($ENV{STUB_READ}) {\n use IO::Select;\n system(\"stty\", \"-icanon\", \"min\", \"1\");\n my $sel = IO::Select->new(\\*STDIN);\n my $got = \"\";\n while ($sel->can_read(0.5)) { my $n = sysread(STDIN, my $b, 100); last unless $n; $got .= $b; }\n print \"AGENT-GOT [$got]\\n\";\n}\nexit 7;\n";
+            let script = "#!/usr/bin/perl\nprint \"AGENT-RAN [@ARGV] $$\\n\";\nprint \"AGENT-PWD $ENV{PWD}\\n\";\nprint \"AGENT-ARG <$_>\\n\" for @ARGV;\nif ($ENV{STUB_READ}) {\n use IO::Select;\n system(\"stty\", \"-icanon\", \"min\", \"1\");\n my $sel = IO::Select->new(\\*STDIN);\n my $got = \"\";\n while ($sel->can_read(0.5)) { my $n = sysread(STDIN, my $b, 100); last unless $n; $got .= $b; }\n print \"AGENT-GOT [$got]\\n\";\n}\nexit 7;\n";
             std::fs::write(&stub, script).unwrap();
             std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
@@ -37,9 +39,10 @@ impl Fixture {
         std::fs::create_dir_all(dir.path().join("home/project")).unwrap();
         std::fs::write(
             dir.path().join("agents.conf"),
-            "Alpha|alpha|https://example.com/alpha|The first one\n\
-             Beta|beta|https://example.com/beta\n\
-             Gamma|gamma|https://example.com/gamma\n",
+            "Alpha|alpha|example.invalid/alpha|The first one\n\
+             Beta|beta|example.invalid/beta\n\
+             Gamma|gamma|example.invalid/gamma\n\
+             Zeta|pi|example.invalid/zeta\n",
         )
         .unwrap();
         Self { dir }
@@ -94,7 +97,7 @@ impl Run {
             pixel_width: 0,
             pixel_height: 0,
         };
-        let pair = native_pty_system().openpty(size).unwrap();
+        let pair = common::open_pty(size);
         let child = pair.slave.spawn_command(cmd).unwrap();
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().unwrap();
@@ -158,11 +161,7 @@ impl Run {
             pixel_width: 0,
             pixel_height: 0,
         };
-        let fresh = native_pty_system()
-            .openpty(size)
-            .unwrap()
-            .master
-            .get_termios();
+        let fresh = common::open_pty(size).master.get_termios();
         fresh.is_some() && fresh == self.master.get_termios()
     }
 
@@ -259,12 +258,14 @@ fn enter_launches_the_selected_agent() {
 }
 
 #[test]
-fn enter_on_a_missing_agent_shows_a_message_and_keeps_running() {
+fn enter_on_a_missing_agent_opens_the_install_menu_and_keeps_running() {
     let fixture = Fixture::new();
     let mut run = Run::start(fixture.command());
-    // Tab shows the agents that are not installed; Alpha, Beta, then Gamma.
-    run.send(b"\tjj\r");
-    run.wait_for("Gamma is not installed.");
+    // Tab shows the agents that are not installed; Alpha, Beta, Gamma, then Zeta. Zeta is a
+    // binary the install menu knows. Enter on Gamma would open its page in a real browser,
+    // so no test may press enter (or ctrl+e) on it.
+    run.send(b"\tjjj\r");
+    run.wait_for("Install Zeta with");
     thread::sleep(Duration::from_millis(200));
     assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
     assert!(!fixture.state_file().exists());
@@ -538,14 +539,14 @@ fn a_resize_redraws_at_the_new_size_without_a_key() {
 }
 
 #[test]
-fn a_resize_keeps_the_message_and_the_picker_working() {
+fn a_resize_keeps_the_install_menu_and_the_picker_working() {
     let fixture = Fixture::new();
     let mut run = Run::start(fixture.command());
-    run.send(b"\tjj\r");
-    run.wait_for("Gamma is not installed.");
+    run.send(b"\tjjj\r");
+    run.wait_for("Install Zeta with");
     let seen = run.bytes_seen();
     run.resize_small();
-    run.wait_after(seen, "Gamma is not installed.");
+    run.wait_after(seen, "Install Zeta with");
     // The picker still takes keys after the redraw.
     let seen = run.bytes_seen();
     run.send(b"\x1b[A");
@@ -586,4 +587,105 @@ fn the_login_shell_path_finds_the_agent_and_reaches_it() {
         "output {:?}",
         run.text()
     );
+}
+
+/// A fixture and a run started on it.
+fn args_fixture_run() -> (Fixture, Run) {
+    let fixture = Fixture::new();
+    let run = Run::start(fixture.command());
+    (fixture, run)
+}
+
+#[test]
+fn ctrl_e_launches_with_the_typed_arguments_exactly() {
+    let (fixture, mut run) = args_fixture_run();
+    run.send(b"\x05");
+    run.wait_for("Arguments for Alpha (empty to cancel): ");
+    assert!(
+        run.text()
+            .contains("Hint: run alpha --help to see the options")
+    );
+    run.send(b"--name \"a b\" 'c d' e\\ f\r");
+    let pid = run.pid();
+    assert_eq!(run.exit_code(), 7, "output {:?}", run.text());
+    for _ in 0..50 {
+        if run.text().contains("AGENT-ARG <e f>") {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    let text = run.text();
+    assert!(
+        text.contains(&format!("AGENT-RAN [--name a b c d e f] {pid}")),
+        "{text:?}"
+    );
+    let arg = |a: &str| text.find(&format!("AGENT-ARG <{a}>")).unwrap_or(usize::MAX);
+    assert!(arg("--name") < arg("a b") && arg("a b") < arg("c d") && arg("c d") < arg("e f"));
+    assert!(text.rfind(LAUNCH_RESET).is_some(), "{text:?}");
+    assert_eq!(
+        std::fs::read_to_string(fixture.state_file()).unwrap(),
+        "Alpha\n"
+    );
+}
+
+#[test]
+fn an_empty_line_cancels_and_redraws_the_list() {
+    for line in [&b"\r"[..], b"  \t \r"] {
+        let (fixture, mut run) = args_fixture_run();
+        run.send(b"\x05");
+        run.wait_for("empty to cancel");
+        let seen = run.bytes_seen();
+        run.send(line);
+        run.wait_after(seen, "Beta");
+        assert!(!fixture.state_file().exists());
+        assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
+        // The keys mode is back: a number key still launches.
+        run.send(b"2");
+        run.assert_launched(&fixture, "Beta");
+    }
+}
+
+#[test]
+fn ctrl_d_at_the_prompt_cancels_and_the_terminal_is_restored() {
+    let (fixture, mut run) = args_fixture_run();
+    run.send(b"\x05");
+    run.wait_for("empty to cancel");
+    let seen = run.bytes_seen();
+    run.send(b"\x04");
+    run.wait_after(seen, "Beta");
+    assert!(!fixture.state_file().exists());
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
+fn an_unterminated_quote_shows_a_message_and_launches_nothing() {
+    let (fixture, mut run) = args_fixture_run();
+    run.send(b"\x05");
+    run.wait_for("empty to cancel");
+    run.send(b"--x 'oops\r");
+    run.wait_for("Unterminated quote in the arguments.");
+    assert!(!fixture.state_file().exists());
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
+fn ctrl_e_on_a_missing_agent_opens_the_install_menu() {
+    let (fixture, mut run) = args_fixture_run();
+    run.send(b"\tjjj\x05");
+    run.wait_for("Install Zeta with");
+    assert!(!run.text().contains("Arguments for"));
+    assert!(!fixture.state_file().exists());
+    run.send(&[3]);
+    run.finish_restored(1);
+}
+
+#[test]
+fn ctrl_c_at_the_prompt_exits_one_and_restores_the_terminal() {
+    let (_fixture, mut run) = args_fixture_run();
+    run.send(b"\x05");
+    run.wait_for("empty to cancel");
+    run.send(&[3]);
+    run.finish_restored(1);
 }

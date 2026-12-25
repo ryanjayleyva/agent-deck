@@ -10,6 +10,7 @@ use std::time::Duration;
 /// is not set. When `CI` is set a missing or broken checkout fails the test instead,
 /// so a green CI run always means the comparison really ran. Every successful call
 /// prints a `shell-oracle:` line that the workflow counts.
+#[allow(dead_code)] // the pty-only tests do not compare with the shell
 pub fn shell_dir() -> Option<PathBuf> {
     let Some(dir) = std::env::var_os("AGENT_DECK_SHELL_DIR").map(PathBuf::from) else {
         assert!(
