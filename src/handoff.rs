@@ -13,20 +13,20 @@ use crate::opencode;
 pub(crate) const HANDOFF_USAGE: &str = r"Print a prompt that points a new agent at a previous Claude Code, OpenCode
 or Pi session, and copy it to the clipboard.
 
-Usage: handoff [--agent claude|opencode|pi] [session-id | transcript-file]
+Usage: agent-deck handoff [--agent claude|opencode|pi] [session-id | transcript-file]
 
 --agent says whose sessions an id or the current directory is looked up in. It
 is Claude Code by default, and it makes no difference for a transcript file.
 
 Paste the prompt into any agent that can read files and it picks up the task
-from the earlier conversation. session-browser, next to this file, does the
-same from a list of sessions.
+from the earlier conversation. `agent-deck sessions` does the same from a
+list of sessions.
 
 Nothing is copied out of the session: the prompt only holds the path to its
 transcript on this machine, and the transcript can contain anything that was
 shown in that session, such as tokens. Check it before you point an agent you
 don't trust at it. OpenCode keeps no transcript file, so for it a copy of the
-session is written to the cache folder by opencode-export, next to this file.
+session is written to the cache folder by `agent-deck export`.
 
 A transcript file, which is one ending in .jsonl, is used as it is, with its
 path made absolute. Without an argument, it uses the first of these:

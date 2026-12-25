@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 
 const WIDE_PATH: &str = "/opt/homebrew/bin:/usr/bin:/bin";
-const USAGE_HEAD: &str = "Usage: opencode-export SESSION-ID";
+const USAGE_HEAD: &str = "Usage: agent-deck export SESSION-ID";
 
 struct Fx {
     _tmp: TempDir,
@@ -180,9 +180,17 @@ struct Out {
     files: Vec<(String, u32, String)>,
 }
 
-/// The three decided edits to the shell's usage text.
+/// The decided edits to the shell's usage text.
 fn usage_edits(s: &str) -> String {
     s.replace("rex-agent-launcher", "agent-deck")
+        .replace(
+            "so\nbin/handoff and session-browser can point another agent at it.",
+            "so\n`agent-deck handoff` and `agent-deck sessions` can point another agent at it.",
+        )
+        .replace(
+            "Usage: opencode-export SESSION-ID\n       opencode-export --directory",
+            "Usage: agent-deck export SESSION-ID\n       agent-deck export --directory",
+        )
         .replace("Needs sqlite3 and jq.", "Needs sqlite3.")
         .replace(
             "1  missing database, sqlite3 or jq, no such session, or bad arguments",

@@ -17,11 +17,11 @@ use crate::error::{Error, Result};
 
 /// Usage text, the header comment of the shell script (no trailing newline).
 pub(crate) const EXPORT_USAGE: &str = r#"Write an OpenCode session as a .jsonl transcript and print its path, so
-bin/handoff and session-browser can point another agent at it. OpenCode keeps
+`agent-deck handoff` and `agent-deck sessions` can point another agent at it. OpenCode keeps
 sessions in a SQLite database, not in files an agent can be told to read.
 
-Usage: opencode-export SESSION-ID
-       opencode-export --directory DIRECTORY
+Usage: agent-deck export SESSION-ID
+       agent-deck export --directory DIRECTORY
 
 --directory picks the most recently updated top-level session (not a
 subagent's) that was started in DIRECTORY.

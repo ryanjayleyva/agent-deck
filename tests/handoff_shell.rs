@@ -205,15 +205,25 @@ fn run(fx: &Fx, spec: &Spec, rust: bool) -> Out {
     }
     let out = cmd.output().unwrap();
     let root = fx.root.to_str().unwrap();
-    let norm = |s: &[u8]| {
-        let s = String::from_utf8_lossy(s).replace(root, "<T>");
-        // The decided difference: the Rust cache folder is named agent-deck.
-        if rust {
-            s
-        } else {
-            s.replace("/rex-agent-launcher/opencode/", "/agent-deck/opencode/")
-        }
-    };
+    let norm =
+        |s: &[u8]| {
+            let s = String::from_utf8_lossy(s).replace(root, "<T>");
+            // The decided difference: the Rust cache folder is named agent-deck.
+            if rust {
+                s
+            } else {
+                s.replace("/rex-agent-launcher/opencode/", "/agent-deck/opencode/")
+                .replace("Usage: handoff [--agent", "Usage: agent-deck handoff [--agent")
+                .replace(
+                    "session-browser, next to this file, does the\nsame from a list of sessions.",
+                    "`agent-deck sessions` does the same from a\nlist of sessions.",
+                )
+                .replace(
+                    "by opencode-export, next to this file.",
+                    "by `agent-deck export`.",
+                )
+            }
+        };
     Out {
         stdout: norm(&out.stdout),
         stderr: norm(&out.stderr),
