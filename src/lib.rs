@@ -15,6 +15,9 @@ pub mod text;
 pub mod tui;
 pub mod words;
 
+#[cfg(test)]
+mod oracle_tests;
+
 pub use env::Env;
 pub use error::{Error, Result};
 
