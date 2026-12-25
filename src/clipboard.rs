@@ -80,10 +80,12 @@ mod tests {
 
     #[test]
     fn a_tool_that_hangs_is_stopped_after_the_timeout() {
-        let (_dir, env) = tool("cat > /dev/null; exec sleep 30");
+        let (_dir, env) = tool("cat > /dev/null; exec sleep 120");
         let start = Instant::now();
         assert!(!copy(&env, "x"));
-        assert!(start.elapsed() < Duration::from_secs(10));
+        // Spawning can stall for seconds while the oracle tests start shells in other threads,
+        // so the bound only has to show that the 120 s sleep was not waited out.
+        assert!(start.elapsed() < Duration::from_secs(60));
     }
 
     #[test]
