@@ -79,7 +79,7 @@ fn rust_picker(mode: Mode) -> Picker {
     p
 }
 
-/// "last_used selected" from the shell, 0 for none, after reading `file`.
+/// "last_used selected" from the shell (agent-deck keeps no `last_used`, see `selected_of`), 0 for none, after reading `file`.
 fn shell_select(root: &str, mode: Mode, file: &Path) -> String {
     let on = !matches!(mode, Mode::NoneInstalled);
     let names: Vec<String> = NAMES.iter().map(|n| q(n)).collect();
@@ -118,13 +118,18 @@ fn shell_select(root: &str, mode: Mode, file: &Path) -> String {
     zsh(&s).trim_end_matches('\n').to_string()
 }
 
+/// The part of `shell_select` agent-deck has: what is selected.
+fn selected_of(shell: &str) -> &str {
+    shell.split(' ').nth(1).unwrap_or("")
+}
+
 fn rust_select(mode: Mode, env: &Env) -> String {
     let mut p = rust_picker(mode);
     if let Some(name) = read_last(env) {
         p.select_last_used(&name);
     }
     let n = |o: Option<usize>| o.map_or(0, |i| i + 1);
-    format!("{} {}", n(p.last_used), n(p.selected))
+    n(p.selected).to_string()
 }
 
 /// What the shell's `$(<file)` gives, as "N" or "R:value".
@@ -233,7 +238,7 @@ fn select_last_used_matches_the_shell() {
             assert!(want.split(' ').count() == 2, "oracle {want:?}");
             assert_eq!(
                 rust_select(mode, &env),
-                want,
+                selected_of(&want),
                 "{mode:?} content {content:?}"
             );
             preselected += usize::from(!want.starts_with("0 "));
@@ -255,7 +260,7 @@ fn select_last_used_with_glob_characters_matches_the_shell() {
             let file = write_state(&env, Some(content));
             assert_eq!(
                 rust_select(mode, &env),
-                shell_select(&root, mode, &file),
+                selected_of(&shell_select(&root, mode, &file)),
                 "{mode:?} content {content:?}"
             );
         }
@@ -337,7 +342,11 @@ fn remember_then_select_round_trips_like_the_shell() {
             let env = env_in(tmp.path());
             remember(&env, name);
             let want = shell_select(&root, mode, &state_file(&env));
-            assert_eq!(rust_select(mode, &env), want, "{mode:?} {name}");
+            assert_eq!(
+                rust_select(mode, &env),
+                selected_of(&want),
+                "{mode:?} {name}"
+            );
         }
     }
     // Gamma is installed, so the shell does preselect it.

@@ -35,8 +35,6 @@ pub struct Frame {
 const LAUNCH_LABEL: &str = "Launch in ";
 /// Width of the " ● 1   " that comes before the name on every agent row.
 const ROW_PREFIX_WIDTH: i64 = 7;
-const LAST_USED_TAG: &str = "   (Last used)";
-const NOT_INSTALLED_TAG: &str = " (Not Installed)";
 const LOGO: [&str; 3] = ["  ▄█  ▄█  ▄█", "▄█▀ ▄█▀ ▄█▀", "▀   ▀   ▀"];
 
 /// The directory with `$HOME` as `~`, trimmed from the left to fit. Like the shell,
@@ -78,25 +76,7 @@ fn agent_row(screen: &Screen, agent: &Agent, index: usize, inner: usize) -> Stri
     };
     let name = &agent.def.name;
     let name_len = name.chars().count() as i64;
-    let mut tag = if picker.last_used == Some(index) {
-        LAST_USED_TAG
-    } else {
-        ""
-    };
-    let mut pad = inner as i64 - ROW_PREFIX_WIDTH - name_len - tag.chars().count() as i64;
-    // Drop the tag when the row is too narrow for it.
-    if pad < 0 {
-        tag = "";
-        pad = (inner as i64 - ROW_PREFIX_WIDTH - name_len).max(0);
-    }
-    // The label is only drawn when it fits in what is left of the row, so the box edge stays
-    // where it was; a row too narrow for it looks the way it did before the label existed.
-    let mut label = "";
-    if agent.binary.is_none() && pad >= NOT_INSTALLED_TAG.chars().count() as i64 {
-        label = NOT_INSTALLED_TAG;
-        pad -= NOT_INSTALLED_TAG.chars().count() as i64;
-    }
-    let pad = " ".repeat(pad as usize);
+    let pad = " ".repeat((inner as i64 - ROW_PREFIX_WIDTH - name_len).max(0) as usize);
     if picker.selected == Some(index) {
         // The bar keeps the colors, so the text on it is black and not bold.
         let text = if green.is_empty() {
@@ -105,12 +85,10 @@ fn agent_row(screen: &Screen, agent: &Agent, index: usize, inner: usize) -> Stri
             "\x1b[22m\x1b[30m"
         };
         let bar = screen.style.selected;
-        format!(
-            "{edge}{bar} {glyph_color}{glyph}{text} {shortcut:<3} {name}{label}{tag}{pad}{reset}{edge}\n"
-        )
+        format!("{edge}{bar} {glyph_color}{glyph}{text} {shortcut:<3} {name}{pad}{reset}{edge}\n")
     } else {
         format!(
-            "{edge} {glyph_color}{glyph}{reset} {shortcut:<3} {name_color}{name}{reset}{dim}{label}{tag}{pad}{reset}{edge}\n"
+            "{edge} {glyph_color}{glyph}{reset} {shortcut:<3} {name_color}{name}{reset}{dim}{pad}{reset}{edge}\n"
         )
     }
 }
@@ -339,7 +317,7 @@ mod tests {
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mInstalled (3)\x1b[0m\x1b[2m \x1b[0m\x1b[2m──────────────────────────────────────────────────────────────\x1b[0m\x1b[2m╮\x1b[0m",
         "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 1   Alpha Agent\x1b[0m\x1b[2m                                                            \x1b[0m\x1b[2m│\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[32m●\x1b[22m\x1b[30m 2   Beta   (Last used)                                                     \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[32m●\x1b[22m\x1b[30m 2   Beta                                                                   \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 3   Gamma Code\x1b[0m\x1b[2m                                                             \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m├\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (2)\x1b[0m\x1b[2m \x1b[0m\x1b[2m─────────────────────────────────────────────────\x1b[0m\x1b[2m \x1b[0m\x1b[2m? show\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m┤\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────────────────────────────────────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
@@ -354,7 +332,7 @@ mod tests {
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mInstalled (3)\x1b[0m\x1b[2m \x1b[0m\x1b[2m──────────────────────\x1b[0m\x1b[2m╮\x1b[0m",
         "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 1   Alpha Agent\x1b[0m\x1b[2m                    \x1b[0m\x1b[2m│\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[32m●\x1b[22m\x1b[30m 2   Beta   (Last used)             \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[32m●\x1b[22m\x1b[30m 2   Beta                           \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m───────────────────────────\x1b[0m\x1b[2m \x1b[0m\x1b[2m▼ 1 more\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long description that will need…",
         "",
@@ -398,7 +376,7 @@ mod tests {
         "\x1b[2mLaunch in ~/work/project\x1b[0m",
         "\x1b[34m/\x1b[0md\x1b[7m \x1b[0m",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (1)\x1b[0m\x1b[2m \x1b[0m\x1b[2m──────────────────────────────────────\x1b[0m\x1b[2m╮\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Delta Tool (Not Installed)                         \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Delta Tool                                         \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────────────────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " Not installed one",
         "",
@@ -424,8 +402,8 @@ mod tests {
         "\x1b[2mLaunch in ~/work/project\x1b[0m",
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (2)\x1b[0m\x1b[2m \x1b[0m\x1b[2m───────\x1b[0m\x1b[2m \x1b[0m\x1b[2m▲ 3 more\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m╮\x1b[0m",
-        "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta Tool\x1b[0m\x1b[2m (Not Installed)     \x1b[0m\x1b[2m│\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Epsilon (Not Installed)        \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta Tool\x1b[0m\x1b[2m                     \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Epsilon                        \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " Another missing",
         "",
@@ -459,7 +437,7 @@ mod tests {
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mInstalled (3)\x1b[0m\x1b[2m \x1b[0m\x1b[2m────────────\x1b[0m\x1b[2m╮\x1b[0m",
         "\x1b[2m│\x1b[0m ●\x1b[0m 1   Alpha Agent\x1b[0m\x1b[2m          \x1b[0m\x1b[2m│\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[7m ● 2   Beta   (Last used)   \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[7m ● 2   Beta                 \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m│\x1b[0m ●\x1b[0m 3   Gamma Code\x1b[0m\x1b[2m           \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m├\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (2)\x1b[0m\x1b[2m \x1b[0m\x1b[2m────────\x1b[0m\x1b[2m┤\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
@@ -487,11 +465,11 @@ mod tests {
         let picker = picker();
         let text = frame(&picker, &Style::new(true), 24, 80, CWD, "").text;
         // Beta is selected and last used: bar, green glyph, then black unbolded text.
-        assert!(text.contains(
-            "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[32m●\x1b[22m\x1b[30m 2   Beta   (Last used)"
-        ));
+        assert!(
+            text.contains("\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[32m●\x1b[22m\x1b[30m 2   Beta")
+        );
         let text = frame(&picker, &Style::new(false), 24, 80, CWD, "").text;
-        assert!(text.contains("\x1b[2m│\x1b[0m\x1b[7m ● 2   Beta   (Last used)"));
+        assert!(text.contains("\x1b[2m│\x1b[0m\x1b[7m ● 2   Beta"));
     }
 
     #[test]
@@ -592,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_agent_is_labelled_and_the_box_edge_stays_put() {
+    fn rows_carry_no_tags_and_the_box_edge_stays_put() {
         let mut picker = picker();
         picker.toggle_missing();
         let style = Style::new(true);
@@ -608,7 +586,7 @@ mod tests {
             }
             out
         };
-        // Every row has the width of the box, with or without room for the label.
+        // Every row has the width of the box, tagged or not.
         for columns in [80, 40, 35, 34, 30, 20] {
             let text = frame(&picker, &style, 40, columns, CWD, "").text;
             let inner = columns.saturating_sub(2).max(10);
@@ -617,18 +595,13 @@ mod tests {
                 assert_eq!(row.chars().count(), inner + 2, "{columns}: {row:?}");
             }
         }
-        // Where even the names overflow the box (as in the shell) there is no label.
-        for columns in [14, 4] {
+        // No row carries a tag, however wide the box is.
+        for columns in [80, 40, 14, 4] {
             let text = frame(&picker, &style, 40, columns, CWD, "").text;
-            assert!(!text.contains("Not Installed"), "{columns}");
+            assert!(
+                !text.contains("Not Installed") && !text.contains("Last used"),
+                "{columns}"
+            );
         }
-        let wide = frame(&picker, &style, 40, 80, CWD, "").text;
-        assert!(plain(row_of(&wide, "Delta Tool")).contains("Delta Tool (Not Installed) "));
-        assert!(!row_of(&wide, "Alpha Agent").contains("Not Installed"));
-        // Delta Tool (10) + the label (16) + the prefix (7) = 33 is the narrowest box with it.
-        let fits = frame(&picker, &style, 40, 35, CWD, "").text;
-        assert!(row_of(&fits, "Delta Tool").contains("(Not Installed)"));
-        let cut = frame(&picker, &style, 40, 34, CWD, "").text;
-        assert!(!row_of(&cut, "Delta Tool").contains("Not Installed"));
     }
 }
