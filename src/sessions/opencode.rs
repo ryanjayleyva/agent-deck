@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::Session;
 use super::lines::flat;
 use crate::env::Env;
-use crate::handoff::Agent;
+use crate::handoff::AgentKind;
 use crate::opencode::{database_path, is_session_id, query};
 
 /// Rows for `sql`. No sqlite3, no database or a failed query gives none.
@@ -44,7 +44,7 @@ pub(crate) fn list(env: &Env) -> Vec<Session> {
             let id = row.get("id")?.as_str().filter(|id| is_session_id(id))?;
             let seconds = row.get("seconds").and_then(Value::as_u64).unwrap_or(0);
             Some(Session {
-                agent: Agent::OpenCode,
+                agent: AgentKind::OpenCode,
                 project: row
                     .get("directory")
                     .and_then(Value::as_str)

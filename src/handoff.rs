@@ -46,7 +46,7 @@ pub(crate) struct Handoff {
 
 /// Whose sessions an id or the current directory is looked up in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Agent {
+pub enum AgentKind {
     /// Claude Code.
     Claude,
     /// OpenCode.
@@ -55,7 +55,7 @@ pub enum Agent {
     Pi,
 }
 
-impl Agent {
+impl AgentKind {
     /// Name used in the "no session" messages.
     fn name(self) -> &'static str {
         match self {
@@ -78,14 +78,14 @@ fn failed<T>(msg: String) -> Result<T> {
 
 /// Split the arguments into the agent and the optional session argument.
 /// `--agent` is only recognized as the first argument, as in the shell.
-fn parse_args(args: &[String]) -> Result<(Agent, Option<&str>)> {
-    let mut agent = Agent::Claude;
+fn parse_args(args: &[String]) -> Result<(AgentKind, Option<&str>)> {
+    let mut agent = AgentKind::Claude;
     let mut rest = args;
     if rest.first().map(String::as_str) == Some("--agent") {
         agent = match rest.get(1).map(String::as_str) {
-            Some("claude") => Agent::Claude,
-            Some("opencode") => Agent::OpenCode,
-            Some("pi") => Agent::Pi,
+            Some("claude") => AgentKind::Claude,
+            Some("opencode") => AgentKind::OpenCode,
+            Some("pi") => AgentKind::Pi,
             _ => return usage(),
         };
         rest = &rest[2..];
@@ -97,10 +97,10 @@ fn parse_args(args: &[String]) -> Result<(Agent, Option<&str>)> {
 }
 
 /// Folder holding the sessions of `agent`.
-pub(crate) fn projects_dir(agent: Agent, env: &Env) -> PathBuf {
+pub(crate) fn projects_dir(agent: AgentKind, env: &Env) -> PathBuf {
     let home = Path::new(env.get("HOME").unwrap_or_default());
     match (agent, env.get("CLAUDE_CONFIG_DIR")) {
-        (Agent::Pi, _) => home.join(".pi/agent/sessions"),
+        (AgentKind::Pi, _) => home.join(".pi/agent/sessions"),
         (_, Some(dir)) => Path::new(dir).join("projects"),
         _ => home.join(".claude/projects"),
     }
@@ -172,10 +172,10 @@ fn logical_cwd(env: &Env) -> PathBuf {
 }
 
 /// Folder name of `dir` in `agent`'s sessions folder.
-fn folder_for(agent: Agent, dir: &Path) -> String {
+fn folder_for(agent: AgentKind, dir: &Path) -> String {
     let dir = dir.to_string_lossy();
     match agent {
-        Agent::Pi => pi_folder_name(&dir),
+        AgentKind::Pi => pi_folder_name(&dir),
         _ => claude_folder_name(&dir),
     }
 }
@@ -195,9 +195,9 @@ fn opencode_transcript(arg: &str, env: &Env) -> Result<PathBuf> {
 }
 
 /// Find the transcript to point the agent at, or say why there is none.
-fn find_transcript(agent: Agent, arg: &str, env: &Env) -> Result<PathBuf> {
+fn find_transcript(agent: AgentKind, arg: &str, env: &Env) -> Result<PathBuf> {
     let projects = projects_dir(agent, env);
-    if agent == Agent::OpenCode && !arg.ends_with(".jsonl") {
+    if agent == AgentKind::OpenCode && !arg.ends_with(".jsonl") {
         return opencode_transcript(arg, env);
     }
     if arg.ends_with(".jsonl") && Path::new(arg).is_file() {
@@ -254,7 +254,7 @@ pub(crate) fn handoff(args: &[String], env: &Env) -> Result<Handoff> {
     // The shell tests `-z`, so an empty argument falls back like a missing one.
     let arg = match arg.filter(|a| !a.is_empty()) {
         Some(a) => a,
-        None if agent == Agent::Claude => env
+        None if agent == AgentKind::Claude => env
             .get("CLAUDE_CODE_SESSION_ID")
             .and_then(OsStr::to_str)
             .unwrap_or(""),

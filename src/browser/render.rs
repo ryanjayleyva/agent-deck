@@ -2,7 +2,7 @@
 
 use super::preview::build_preview;
 use super::{Browser, Entry, plan_layout, plan_window};
-use crate::handoff::Agent;
+use crate::handoff::AgentKind;
 use crate::text::{display_width, fit_width, format_age};
 use crate::tui::boxdraw::box_rule;
 use crate::tui::style::Style;
@@ -51,11 +51,11 @@ const SHORT_HINTS_MIN_COLUMNS: usize = 36;
 /// Below this many terminal rows the notice for a hidden preview is left out.
 const TINY_ROWS: usize = 10;
 
-fn section_title(agent: Agent) -> &'static str {
+fn section_title(agent: AgentKind) -> &'static str {
     match agent {
-        Agent::Claude => "Claude Sessions",
-        Agent::OpenCode => "OpenCode Sessions",
-        Agent::Pi => "Pi Sessions",
+        AgentKind::Claude => "Claude Sessions",
+        AgentKind::OpenCode => "OpenCode Sessions",
+        AgentKind::Pi => "Pi Sessions",
     }
 }
 
@@ -244,7 +244,7 @@ mod tests {
         }
     }
 
-    fn browser(sessions_per_project: &[usize], agents: Vec<Agent>) -> Browser {
+    fn browser(sessions_per_project: &[usize], agents: Vec<AgentKind>) -> Browser {
         let mut b = Browser::new(agents.clone());
         for (project, &count) in sessions_per_project.iter().enumerate() {
             for n in 0..count {
@@ -313,7 +313,7 @@ mod tests {
     }
 
     fn two_agents() -> Browser {
-        browser(&[2, 1], vec![Agent::Claude, Agent::Pi])
+        browser(&[2, 1], vec![AgentKind::Claude, AgentKind::Pi])
     }
 
     #[test]
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn scrolled_list_has_both_notes() {
-        let mut b = browser(&[4, 1], vec![Agent::Claude, Agent::Pi]);
+        let mut b = browser(&[4, 1], vec![AgentKind::Claude, AgentKind::Pi]);
         b.select_last_listed();
         let f = frame(&b, 11, 40, false, 0, "");
         assert_eq!(f.first_visible, 5);

@@ -7,21 +7,21 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use agent_deck::browser::{Browser, Entry, project_folder_for};
-use agent_deck::handoff::Agent;
+use agent_deck::handoff::AgentKind;
 
-const CLAUDE: Agent = Agent::Claude;
-const OPENCODE: Agent = Agent::OpenCode;
-const PI: Agent = Agent::Pi;
+const CLAUDE: AgentKind = AgentKind::Claude;
+const OPENCODE: AgentKind = AgentKind::OpenCode;
+const PI: AgentKind = AgentKind::Pi;
 
 fn shell_root() -> Option<PathBuf> {
     common::shell_dir()
 }
 
-fn name(agent: Agent) -> &'static str {
+fn name(agent: AgentKind) -> &'static str {
     match agent {
-        Agent::Claude => "claude",
-        Agent::OpenCode => "opencode",
-        Agent::Pi => "pi",
+        AgentKind::Claude => "claude",
+        AgentKind::OpenCode => "opencode",
+        AgentKind::Pi => "pi",
     }
 }
 
@@ -98,21 +98,21 @@ fn project_folder_for_matches_the_shell_launcher() {
 
 struct Case {
     label: &'static str,
-    agents: Vec<Agent>,
+    agents: Vec<AgentKind>,
     /// The current directory.
     pwd: &'static str,
     /// (agent, folder) in the order they are added.
-    sessions: Vec<(Agent, &'static str)>,
+    sessions: Vec<(AgentKind, &'static str)>,
     /// j, k, g and G, applied after the initial select_first_listed.
     ops: &'static str,
 }
 
 /// The folder an agent keeps `/w/cur` in.
-fn cur(agent: Agent) -> &'static str {
+fn cur(agent: AgentKind) -> &'static str {
     match agent {
-        Agent::Claude => "-w-cur",
-        Agent::OpenCode => "/w/cur",
-        Agent::Pi => "--w-cur--",
+        AgentKind::Claude => "-w-cur",
+        AgentKind::OpenCode => "/w/cur",
+        AgentKind::Pi => "--w-cur--",
     }
 }
 

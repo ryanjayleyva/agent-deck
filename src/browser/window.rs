@@ -68,7 +68,7 @@ pub fn plan_window(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handoff::Agent;
+    use crate::handoff::AgentKind;
 
     use Entry::{Project as P, Section as S, Session as N};
 
@@ -89,7 +89,15 @@ mod tests {
 
     #[test]
     fn headings_stay_above_selection() {
-        let v = [S(Agent::Claude), P(0), N(0), N(1), S(Agent::Pi), P(1), N(2)];
+        let v = [
+            S(AgentKind::Claude),
+            P(0),
+            N(0),
+            N(1),
+            S(AgentKind::Pi),
+            P(1),
+            N(2),
+        ];
         let w = plan_window(&v, 0, 3, 3);
         assert_eq!(w.first_visible, 0);
         let w = plan_window(&v, 1, 0, 2);

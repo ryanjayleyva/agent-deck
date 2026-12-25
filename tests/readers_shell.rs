@@ -9,7 +9,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use agent_deck::Env;
-use agent_deck::handoff::Agent;
+use agent_deck::handoff::AgentKind;
 use agent_deck::sessions;
 
 /// Write `lines` to `home/rel` and set its mtime `age` seconds after a fixed epoch.
@@ -55,7 +55,7 @@ fn env_for(home: &Path) -> Env {
 }
 
 /// Compare the list, then every file's title, directory and latest messages.
-fn compare(root: &Path, home: &Path, agent: Agent, name: &str) {
+fn compare(root: &Path, home: &Path, agent: AgentKind, name: &str) {
     let env = env_for(home);
     let listed = sessions::list(agent, &env);
     let want_list = shell(root, home, name, &format!("{name}_load_sessions"));
@@ -165,7 +165,7 @@ fn claude_reader_matches_the_shell_launcher() {
         30,
     );
     write(h, &format!("{p}/-w-a/notes.txt"), &["x"], 40);
-    compare(&root, h, Agent::Claude, "claude");
+    compare(&root, h, AgentKind::Claude, "claude");
 }
 
 #[test]
@@ -205,7 +205,7 @@ fn pi_reader_matches_the_shell_launcher() {
         &[r#"{"type":"session"}"#],
         15,
     );
-    compare(&root, h, Agent::Pi, "pi");
+    compare(&root, h, AgentKind::Pi, "pi");
 }
 
 /// A small OpenCode database. Left out on purpose: a session without a directory (the shell
@@ -292,7 +292,7 @@ fn opencode_reader_matches_the_shell_launcher() {
             format!("{text}\n")
         }
     };
-    let listed = sessions::list(Agent::OpenCode, &env);
+    let listed = sessions::list(AgentKind::OpenCode, &env);
     let got: String = listed
         .iter()
         .map(|s| {
@@ -349,5 +349,5 @@ fn opencode_reader_matches_the_shell_launcher() {
         ("OPENCODE_DB", h.join("missing.db").into_os_string()),
         ("PATH", path.into()),
     ]);
-    assert!(sessions::list(Agent::OpenCode, &none).is_empty());
+    assert!(sessions::list(AgentKind::OpenCode, &none).is_empty());
 }

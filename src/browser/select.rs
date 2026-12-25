@@ -59,13 +59,13 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handoff::Agent;
+    use crate::handoff::AgentKind;
 
     fn browser() -> Browser {
-        let mut b = Browser::new(vec![Agent::Claude, Agent::Pi]);
-        b.add_session(Agent::Claude, "a", "r", "i", 2);
-        b.add_session(Agent::Pi, "p", "r", "i", 1);
-        b.add_session(Agent::Pi, "p", "r", "i", 0);
+        let mut b = Browser::new(vec![AgentKind::Claude, AgentKind::Pi]);
+        b.add_session(AgentKind::Claude, "a", "r", "i", 2);
+        b.add_session(AgentKind::Pi, "p", "r", "i", 1);
+        b.add_session(AgentKind::Pi, "p", "r", "i", 0);
         b.order_projects(|_| String::new());
         b.build_view();
         b
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn nothing_to_select_without_sessions() {
-        let mut b = Browser::new(vec![Agent::Claude]);
+        let mut b = Browser::new(vec![AgentKind::Claude]);
         b.build_view();
         b.select_first_listed();
         assert_eq!(b.selected, None);

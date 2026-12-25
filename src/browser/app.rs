@@ -12,14 +12,14 @@ use super::render::{Details, Screen, render};
 use super::{Browser, project_folder_for};
 use crate::env::Env;
 use crate::error::Result;
-use crate::handoff::{Agent, handoff};
+use crate::handoff::{AgentKind, handoff};
 use crate::tui::keys::{Key, read_key};
 use crate::tui::style::Style;
 use crate::tui::term::{Terminal, draw};
 use crate::{clipboard, opencode, sessions, text};
 
 /// The agents with a section, in alphabetical order.
-const AGENTS: [Agent; 3] = [Agent::Claude, Agent::OpenCode, Agent::Pi];
+const AGENTS: [AgentKind; 3] = [AgentKind::Claude, AgentKind::OpenCode, AgentKind::Pi];
 
 /// What the keys changed besides the selection.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -74,7 +74,7 @@ fn load(env: &Env, cwd: &str) -> Browser {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
             let reference = match agent {
-                Agent::OpenCode => s.id.clone(),
+                AgentKind::OpenCode => s.id.clone(),
                 _ => s.path.to_string_lossy().into_owned(),
             };
             browser.add_session(agent, &s.project, &reference, &s.id, time);
@@ -112,7 +112,7 @@ impl Details for Reader<'_> {
             .entry(session)
             .or_insert_with(|| {
                 let raw = match s.agent {
-                    Agent::OpenCode => sessions::opencode::title(env, &s.reference),
+                    AgentKind::OpenCode => sessions::opencode::title(env, &s.reference),
                     agent => sessions::title(agent, Path::new(&s.reference)),
                 };
                 let one_line = text::scrub_control_chars(&raw);
@@ -137,7 +137,7 @@ impl Details for Reader<'_> {
             .entry(project)
             .or_insert_with(|| {
                 let dir = match newest {
-                    Some(s) if s.agent == Agent::OpenCode => {
+                    Some(s) if s.agent == AgentKind::OpenCode => {
                         sessions::opencode::project_directory(env, &s.reference)
                     }
                     Some(s) => sessions::project_directory(s.agent, Path::new(&s.reference)),
@@ -167,7 +167,7 @@ impl Details for Reader<'_> {
             .messages
             .entry(session)
             .or_insert_with(|| match s.agent {
-                Agent::OpenCode => {
+                AgentKind::OpenCode => {
                     sessions::opencode::latest_messages(env, &s.reference, PREVIEW_MESSAGES)
                 }
                 agent => {
@@ -185,7 +185,7 @@ fn copy_selected(browser: &Browser, env: &Env) -> (String, bool) {
         return (String::new(), false);
     };
     let transcript = match s.agent {
-        Agent::OpenCode => opencode::export_session(env, &s.reference).ok(),
+        AgentKind::OpenCode => opencode::export_session(env, &s.reference).ok(),
         _ => Some(PathBuf::from(&s.reference)),
     };
     let prompt = transcript
@@ -282,9 +282,9 @@ mod tests {
     use crate::browser::Entry;
 
     fn browser() -> Browser {
-        let mut b = Browser::new(vec![Agent::Claude]);
-        b.add_session(Agent::Claude, "a", "r0", "i0", 2);
-        b.add_session(Agent::Claude, "a", "r1", "i1", 1);
+        let mut b = Browser::new(vec![AgentKind::Claude]);
+        b.add_session(AgentKind::Claude, "a", "r0", "i0", 2);
+        b.add_session(AgentKind::Claude, "a", "r1", "i1", 1);
         b.order_projects(|_| String::new());
         b.build_view();
         b.select_first_listed();
