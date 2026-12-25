@@ -119,3 +119,18 @@ jobs:
           brew install cargo-audit cargo-deny
           cargo audit
           cargo deny --locked check
+
+  msrv:
+    name: rust (minimum version)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The version comes from Cargo.toml, so the two cannot drift apart. This only checks that
+      # everything compiles; the full tests run on the current stable toolchain in the rust job.
+      - name: Build with the oldest supported Rust
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" check --locked --all-targets
