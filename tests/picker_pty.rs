@@ -263,7 +263,8 @@ fn assert_nothing_happens_on_the_missing_agent(keys: &[u8]) {
     let mut run = Run::start(fixture.command());
     // Tab shows the agents that are not installed: Alpha, Beta, then Gamma.
     run.send(b"\tjj");
-    run.wait_for("Gamma (Not Installed)");
+    run.wait_for("Not installed (1)");
+    run.wait_for("Gamma");
     let seen = run.bytes_seen();
     run.send(keys);
     thread::sleep(Duration::from_millis(300));
