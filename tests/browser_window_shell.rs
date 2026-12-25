@@ -9,18 +9,18 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use agent_deck::browser::{Entry, plan_window};
-use agent_deck::handoff::Agent;
+use agent_deck::handoff::AgentKind;
 
 const SECTION_OFFSET: i64 = 1_000_000;
 
 /// A view as projects per agent: `None` means no section headings.
-type Spec = Vec<(Option<Agent>, Vec<usize>)>;
+type Spec = Vec<(Option<AgentKind>, Vec<usize>)>;
 
-fn section_number(agent: Agent) -> i64 {
+fn section_number(agent: AgentKind) -> i64 {
     match agent {
-        Agent::Claude => 1,
-        Agent::OpenCode => 2,
-        Agent::Pi => 3,
+        AgentKind::Claude => 1,
+        AgentKind::OpenCode => 2,
+        AgentKind::Pi => 3,
     }
 }
 
@@ -48,7 +48,7 @@ fn build(spec: &Spec) -> (Vec<Entry>, Vec<i64>) {
 }
 
 fn specs() -> Vec<Spec> {
-    let (c, o, p) = (Agent::Claude, Agent::OpenCode, Agent::Pi);
+    let (c, o, p) = (AgentKind::Claude, AgentKind::OpenCode, AgentKind::Pi);
     let mut specs: Vec<Spec> = vec![
         vec![(None, vec![1])],
         vec![(None, vec![4])],

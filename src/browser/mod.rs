@@ -16,14 +16,14 @@ pub use layout::plan_layout;
 pub use model::{Browser, project_folder_for};
 pub use window::plan_window;
 
-use crate::handoff::Agent;
+use crate::handoff::AgentKind;
 
 /// One row of the list, top to bottom. The numbers index `Browser::projects`
 /// and `Browser::sessions`; only a `Session` can be selected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
     /// The heading of an agent's section.
-    Section(Agent),
+    Section(AgentKind),
     /// The heading of a project.
     Project(usize),
     /// A session.
