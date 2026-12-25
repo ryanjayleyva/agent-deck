@@ -30,14 +30,15 @@ pub struct Layout {
 }
 
 /// Share the screen out for a terminal of `rows` by `columns` and a list of `view_len` rows.
-pub fn plan_layout(rows: usize, columns: usize, view_len: usize) -> Layout {
+/// `menu_rows` are the lines the install menu takes beyond the three it replaces.
+pub fn plan_layout(rows: usize, columns: usize, view_len: usize, menu_rows: usize) -> Layout {
     let (banner, header_rows) = if rows >= LOGO_ROWS && columns >= LOGO_COLUMNS {
         (Banner::Logo, 3)
     } else {
         (Banner::Title, 1)
     };
     let visible_rows = rows
-        .saturating_sub(RESERVED_LINES + header_rows)
+        .saturating_sub(RESERVED_LINES + header_rows + menu_rows)
         .max(3)
         .min(view_len);
     Layout {
@@ -108,7 +109,7 @@ mod tests {
     }
 
     fn layout(rows: usize, columns: usize) -> (Banner, usize, usize, usize) {
-        let l = plan_layout(rows, columns, 100);
+        let l = plan_layout(rows, columns, 100, 0);
         (l.banner, l.header_rows, l.visible_rows, l.box_inner)
     }
 
@@ -127,8 +128,8 @@ mod tests {
 
     #[test]
     fn visible_rows_cap_at_view_length() {
-        assert_eq!(plan_layout(24, 80, 5).visible_rows, 5);
-        assert_eq!(plan_layout(24, 80, 0).visible_rows, 0);
+        assert_eq!(plan_layout(24, 80, 5, 0).visible_rows, 5);
+        assert_eq!(plan_layout(24, 80, 0, 0).visible_rows, 0);
     }
 
     #[test]
