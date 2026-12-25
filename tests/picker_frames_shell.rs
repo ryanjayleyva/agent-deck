@@ -24,20 +24,20 @@ const TOOLS: [&str; 6] = ["zsh", "stty", "sleep", "cat", "dd", "mkdir"];
 
 /// name|binaries|url|description|hint. Installed: those whose binary is a stub below.
 const AGENTS: &str = "\
-Claude Code|zz-claude|https://example.com/claude|Anthropic's coding agent for the terminal|--resume
-Codex CLI|zz-codex|https://example.com/codex|OpenAI's coding agent with a rather long description that has to be cut when the terminal is narrow|--model o3
-Gemini CLI|zz-gemini|https://example.com/gemini|Google's agent, résumé 日本語 included
-OpenCode|zz-opencode|https://example.com/opencode|Open source agent|--continue
-Pi|zz-pi|https://example.com/pi
-Aider|zz-aider|https://example.com/aider|Pair programming in the terminal|--model sonnet
-Amp|zz-amp|https://example.com/amp|Agentic coding from Sourcegraph
-Copilot CLI|zz-copilot|https://example.com/copilot|GitHub's agent|--resume
-Crush|zz-crush|https://example.com/crush|Glamorous agent
-Cursor Agent|zz-cursor|https://example.com/cursor|Cursor in the terminal|--print
-Droid|zz-droid|https://example.com/droid|Factory's agent
-Goose|zz-nogoose,zz-goose|https://example.com/goose|Block's extensible agent|--name x
-Kiro|zz-kiro|https://example.com/kiro|AWS agent
-Qwen Code|zz-qwen|https://example.com/qwen|Alibaba's agent
+Claude Code|zz-claude|example.invalid/claude|Anthropic's coding agent for the terminal|--resume
+Codex CLI|zz-codex|example.invalid/codex|OpenAI's coding agent with a rather long description that has to be cut when the terminal is narrow|--model o3
+Gemini CLI|zz-gemini|example.invalid/gemini|Google's agent, résumé 日本語 included
+OpenCode|zz-opencode|example.invalid/opencode|Open source agent|--continue
+Pi|zz-pi|example.invalid/pi
+Aider|zz-aider|example.invalid/aider|Pair programming in the terminal|--model sonnet
+Amp|zz-amp|example.invalid/amp|Agentic coding from Sourcegraph
+Copilot CLI|zz-copilot|example.invalid/copilot|GitHub's agent|--resume
+Crush|zz-crush|example.invalid/crush|Glamorous agent
+Cursor Agent|zz-cursor|example.invalid/cursor|Cursor in the terminal|--print
+Droid|zz-droid|example.invalid/droid|Factory's agent
+Goose|zz-nogoose,zz-goose|example.invalid/goose|Block's extensible agent|--name x
+Kiro|zz-kiro|example.invalid/kiro|AWS agent
+Qwen Code|zz-qwen|example.invalid/qwen|Alibaba's agent
 ";
 
 const STUBS: [&str; 5] = ["zz-claude", "zz-codex", "zz-gemini", "zz-opencode", "zz-pi"];
@@ -51,6 +51,11 @@ struct Fixture {
     conf: PathBuf,
     conf_malformed: PathBuf,
     conf_one: PathBuf,
+    /// Agents the install menu knows how to install, none of them installed.
+    conf_menu: PathBuf,
+    /// PATH for the menu jobs: the tools install.sh needs, with and without a `brew`.
+    path_brew: String,
+    path_plain: String,
 }
 
 fn build_fixture() -> Fixture {
@@ -98,7 +103,45 @@ fn build_fixture() -> Fixture {
     )
     .unwrap();
     let conf_one = root.join("one.conf");
-    fs::write(&conf_one, "Pi|zz-pi|https://example.com/pi|Just one\n").unwrap();
+    fs::write(&conf_one, "Pi|zz-pi|example.invalid/pi|Just one\n").unwrap();
+
+    // install.sh is a bash script that calls a few tools, which the other jobs do not need.
+    let inst = root.join("inst");
+    let brew_dir = root.join("brewbin");
+    fs::create_dir_all(&inst).unwrap();
+    fs::create_dir_all(&brew_dir).unwrap();
+    for tool in ["bash", "uname", "dirname", "sed", "readlink", "basename"] {
+        let found = ["/bin", "/usr/bin"]
+            .iter()
+            .map(|d| Path::new(d).join(tool))
+            .find(|p| p.is_file())
+            .unwrap();
+        std::os::unix::fs::symlink(found, inst.join(tool)).unwrap();
+    }
+    let brew = brew_dir.join("brew");
+    fs::write(&brew, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&brew, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    // No zsh on this PATH, so agent-deck does not start a login shell, whose PATH would find
+    // a real `claude` on a developer's machine. The shell picker never starts one.
+    let bin_no_zsh = root.join("bin-no-zsh");
+    fs::create_dir_all(&bin_no_zsh).unwrap();
+    for entry in fs::read_dir(&bin).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name() != "zsh" {
+            std::os::unix::fs::symlink(entry.path(), bin_no_zsh.join(entry.file_name())).unwrap();
+        }
+    }
+    let base = format!("{}:{}", bin_no_zsh.display(), stubs.display());
+    let path_plain = format!("{base}:{}", inst.display());
+    let path_brew = format!("{path_plain}:{}", brew_dir.display());
+    let conf_menu = root.join("menu.conf");
+    fs::write(
+        &conf_menu,
+        "Pi|zz-pi|example.invalid/pi|Installed one\n\
+         Claude Code|claude|example.invalid/claude|Anthropic's agent|--resume\n\
+         OpenCode|opencode|example.invalid/opencode|Open source agent\n",
+    )
+    .unwrap();
 
     Fixture {
         _dir: dir,
@@ -109,6 +152,9 @@ fn build_fixture() -> Fixture {
         conf,
         conf_malformed,
         conf_one,
+        conf_menu,
+        path_brew,
+        path_plain,
     }
 }
 
@@ -133,11 +179,19 @@ fn run_program(fx: &Fixture, mut cmd: CommandBuilder, job: &Job) -> Vec<u8> {
     cmd.env("HOME", &fx.home);
     cmd.env("PATH", &fx.path);
     cmd.env("XDG_STATE_HOME", &fx.state);
+    // The pty library fills in SHELL from the user's account; agent-deck would start that
+    // login shell and find the developer's real agents. The shell picker never reads it.
+    cmd.env("SHELL", "/nonexistent");
     cmd.env("TERM", "xterm-256color");
     cmd.env("LANG", "en_US.UTF-8");
     cmd.env("PWD", &fx.work);
     for (k, v) in &job.env {
-        cmd.env(k, v);
+        match (*k, *v) {
+            // The menu jobs name their PATH by what it has.
+            ("PATH", "brew") => cmd.env(k, &fx.path_brew),
+            ("PATH", "plain") => cmd.env(k, &fx.path_plain),
+            _ => cmd.env(k, v),
+        }
     }
     cmd.cwd(&fx.work);
     let mut child = pair.slave.spawn_command(cmd).unwrap();
@@ -366,6 +420,52 @@ fn frames_match_the_shell() {
         name: "expand",
         keys: vec![b"?", b"j", b"k"],
     });
+
+    // The install menu on a missing agent, with and without brew. Enter on a row would run an
+    // installer or open a page (a real browser), so these only move and cancel. Claude Code is the second row
+    // of the missing group (Pi is the only installed agent).
+    let open_menu: Vec<&'static [u8]> = vec![b"?", b"j", b"\r"];
+    let menu_scripts: [(&'static str, Vec<&'static [u8]>); 6] = [
+        ("menu open", open_menu.clone()),
+        (
+            "menu move",
+            [open_menu.clone(), vec![b"j", b"j", b"j", b"k"]].concat(),
+        ),
+        (
+            "menu keys",
+            [
+                open_menu.clone(),
+                vec![b"\x0e", b"\x1b[B", b"\x10", b"\x1b[A", b"x", b"\x1b[Z"],
+            ]
+            .concat(),
+        ),
+        (
+            "menu cancel",
+            [open_menu.clone(), vec![b"j", b"\x1b", b"j", b"k"]].concat(),
+        ),
+        ("menu q", [open_menu.clone(), vec![b"q", b"j"]].concat()),
+        ("menu ctrl e", vec![b"?", b"j", b"\x05", b"j", b"\x1b"]),
+    ];
+    for path in ["brew", "plain"] {
+        for size in [(80u16, 24u16), (40, 12), (20, 8), (60, 9), (80, 17)] {
+            for (name, keys) in &menu_scripts {
+                jobs.push(Job {
+                    size,
+                    conf: fx.conf_menu.clone(),
+                    env: vec![("PATH", path)],
+                    name,
+                    keys: keys.clone(),
+                });
+            }
+        }
+        jobs.push(Job {
+            size: (80, 24),
+            conf: fx.conf_menu.clone(),
+            env: vec![("PATH", path), ("NO_COLOR", "1")],
+            name: "menu move",
+            keys: [open_menu.clone(), vec![b"j"]].concat(),
+        });
+    }
 
     let jobs = Arc::new(jobs);
     let next = Arc::new(AtomicUsize::new(0));
