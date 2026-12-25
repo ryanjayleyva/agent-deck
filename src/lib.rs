@@ -1,19 +1,19 @@
 //! agent-deck: hand off your work between coding agents.
 
-pub mod browser;
+mod browser;
 pub mod clipboard;
-pub mod env;
-pub mod error;
+mod env;
+mod error;
 mod fsutil;
-pub mod handoff;
-pub mod login_path;
+mod handoff;
+mod login_path;
 pub mod naming;
 pub(crate) mod opencode;
-pub mod picker;
-pub mod sessions;
-pub mod text;
+mod picker;
+mod sessions;
+mod text;
 pub mod tui;
-pub mod words;
+mod words;
 
 #[cfg(test)]
 mod oracle_tests;
