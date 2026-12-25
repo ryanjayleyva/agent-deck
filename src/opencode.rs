@@ -16,7 +16,7 @@ use crate::env::Env;
 use crate::error::{Error, Result};
 
 /// Usage text, the header comment of the shell script (no trailing newline).
-pub const EXPORT_USAGE: &str = r#"Write an OpenCode session as a .jsonl transcript and print its path, so
+pub(crate) const EXPORT_USAGE: &str = r#"Write an OpenCode session as a .jsonl transcript and print its path, so
 bin/handoff and session-browser can point another agent at it. OpenCode keeps
 sessions in a SQLite database, not in files an agent can be told to read.
 
@@ -78,7 +78,7 @@ fn base_dir(env: &Env, xdg: &str, under_home: &str) -> Option<PathBuf> {
 }
 
 /// Path of the OpenCode database, `None` when it depends on a HOME that is not set.
-pub fn database_path(env: &Env) -> Option<PathBuf> {
+pub(crate) fn database_path(env: &Env) -> Option<PathBuf> {
     if let Some(db) = env.get("OPENCODE_DB") {
         return Some(PathBuf::from(db));
     }
@@ -86,7 +86,7 @@ pub fn database_path(env: &Env) -> Option<PathBuf> {
 }
 
 /// Folder the transcripts are written to, `None` when it depends on a HOME that is not set.
-pub fn cache_dir(env: &Env) -> Option<PathBuf> {
+pub(crate) fn cache_dir(env: &Env) -> Option<PathBuf> {
     base_dir(env, "XDG_CACHE_HOME", ".cache").map(|b| b.join("agent-deck/opencode"))
 }
 
@@ -249,13 +249,13 @@ fn write_session(env: &Env, id: &str) -> Result<PathBuf> {
 }
 
 /// Export the session `id`; returns the path of the transcript.
-pub fn export_session(env: &Env, id: &str) -> Result<PathBuf> {
+pub(crate) fn export_session(env: &Env, id: &str) -> Result<PathBuf> {
     check_ready(env)?;
     write_session(env, id)
 }
 
 /// Export the newest top-level session started in `directory`.
-pub fn export_directory(env: &Env, directory: &str) -> Result<PathBuf> {
+pub(crate) fn export_directory(env: &Env, directory: &str) -> Result<PathBuf> {
     check_ready(env)?;
     let rows = query(
         env,
@@ -277,7 +277,7 @@ pub fn export_directory(env: &Env, directory: &str) -> Result<PathBuf> {
 }
 
 /// Run `agent-deck export`; `args` are the words after the subcommand.
-pub fn export(args: &[String], env: &Env) -> Result<PathBuf> {
+pub(crate) fn export(args: &[String], env: &Env) -> Result<PathBuf> {
     match args {
         [flag, dir] if flag == "--directory" => export_directory(env, dir),
         [id] if !id.starts_with('-') => export_session(env, id),

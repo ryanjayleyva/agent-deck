@@ -9,7 +9,7 @@ use crate::tui::style::Style;
 
 /// What the frame shows that is read from the sessions, and read only when a row
 /// is drawn, so opening the browser does not read every transcript.
-pub trait Details {
+pub(crate) trait Details {
     /// The title of a session as one line, or its id when it has none.
     fn title(&mut self, session: usize) -> String;
     /// The directory of a project, with the home directory shortened to `~`.
@@ -19,27 +19,27 @@ pub trait Details {
 }
 
 /// Everything a frame depends on besides the details.
-pub struct Screen<'a> {
-    pub browser: &'a Browser,
-    pub style: &'a Style,
-    pub rows: usize,
-    pub columns: usize,
-    pub previewing: bool,
+pub(crate) struct Screen<'a> {
+    pub(crate) browser: &'a Browser,
+    pub(crate) style: &'a Style,
+    pub(crate) rows: usize,
+    pub(crate) columns: usize,
+    pub(crate) previewing: bool,
     /// Where the list was scrolled to by the previous frame.
-    pub first_visible: usize,
+    pub(crate) first_visible: usize,
     /// What the last key did, or why it did not work.
-    pub message: &'a str,
+    pub(crate) message: &'a str,
     /// The message is good news (green) and not a problem (yellow).
-    pub message_ok: bool,
+    pub(crate) message_ok: bool,
     /// The current time in epoch seconds, for the ages.
-    pub now: u64,
+    pub(crate) now: u64,
 }
 
 /// A drawn frame, starting with the clear-screen sequence, and the scroll position it chose.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame {
-    pub text: String,
-    pub first_visible: usize,
+pub(crate) struct Frame {
+    pub(crate) text: String,
+    pub(crate) first_visible: usize,
 }
 
 /// Columns a session row spends on the border, the age and the spaces around it.
@@ -60,7 +60,7 @@ fn section_title(agent: Agent) -> &'static str {
 }
 
 /// Draw the whole screen: title, list, detail line, preview, notice and footer.
-pub fn render(screen: &Screen, details: &mut impl Details) -> Frame {
+pub(crate) fn render(screen: &Screen, details: &mut impl Details) -> Frame {
     let Screen { browser, style, .. } = *screen;
     let layout = plan_layout(
         screen.rows,

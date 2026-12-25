@@ -20,7 +20,7 @@ pub fn box_rule(
 }
 
 /// Like [`box_rule`], but a title that does not fit loses its end, as in the picker.
-pub fn box_rule_keep_start(
+pub(crate) fn box_rule_keep_start(
     style: &Style,
     box_inner: usize,
     left: char,

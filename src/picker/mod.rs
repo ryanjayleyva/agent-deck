@@ -8,7 +8,7 @@ mod model;
 mod render;
 mod state;
 
-pub use app::run;
-pub use config::{AgentDef, Config, EMBEDDED_CONFIG, installed_binary, load_config, parse};
-pub use model::{Agent, Picker, Row};
+pub(crate) use app::run;
+pub use config::{AgentDef, EMBEDDED_CONFIG, installed_binary, parse};
+pub use model::{Picker, Row};
 pub use state::{read_last, remember, state_file};

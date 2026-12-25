@@ -6,14 +6,21 @@ use crate::env::Env;
 /// from the terminal's 16-color palette, so they follow its theme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Style {
+    /// Bold text.
     pub bold: &'static str,
+    /// Dimmed text, for hints and secondary lines.
     pub dim: &'static str,
+    /// Swapped foreground and background.
     pub invert: &'static str,
+    /// Blue, for the title marker and the filter prompt.
     pub accent: &'static str,
+    /// Green, for the installed marker.
     pub green: &'static str,
+    /// Yellow, for the message line under the list.
     pub yellow: &'static str,
     /// The bar behind the selected row.
     pub selected: &'static str,
+    /// Turns every style above off again.
     pub reset: &'static str,
 }
 
@@ -39,7 +46,7 @@ impl Style {
     }
 
     /// Colors on unless `NO_COLOR` is set.
-    pub fn from_env(env: &Env) -> Style {
+    pub(crate) fn from_env(env: &Env) -> Style {
         Style::new(env.get("NO_COLOR").is_none())
     }
 

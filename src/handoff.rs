@@ -10,7 +10,7 @@ use crate::naming::{claude_folder_name, pi_folder_name};
 use crate::opencode;
 
 /// Usage text, the header comment of the shell script (no trailing newline).
-pub const HANDOFF_USAGE: &str = r"Print a prompt that points a new agent at a previous Claude Code, OpenCode
+pub(crate) const HANDOFF_USAGE: &str = r"Print a prompt that points a new agent at a previous Claude Code, OpenCode
 or Pi session, and copy it to the clipboard.
 
 Usage: handoff [--agent claude|opencode|pi] [session-id | transcript-file]
@@ -39,16 +39,19 @@ Exit statuses:
 
 /// The finished prompt, ready to print and copy.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Handoff {
+pub(crate) struct Handoff {
     /// `Read <path> for context on the previous task.`
-    pub prompt: String,
+    pub(crate) prompt: String,
 }
 
 /// Whose sessions an id or the current directory is looked up in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Agent {
+    /// Claude Code.
     Claude,
+    /// OpenCode.
     OpenCode,
+    /// Pi.
     Pi,
 }
 
@@ -246,7 +249,7 @@ fn prompt_for(transcript: &Path) -> String {
 }
 
 /// Run `agent-deck handoff`; `args` are the words after the subcommand.
-pub fn handoff(args: &[String], env: &Env) -> Result<Handoff> {
+pub(crate) fn handoff(args: &[String], env: &Env) -> Result<Handoff> {
     let (agent, arg) = parse_args(args)?;
     // The shell tests `-z`, so an empty argument falls back like a missing one.
     let arg = match arg.filter(|a| !a.is_empty()) {

@@ -23,16 +23,16 @@ const AGENTS: [Agent; 3] = [Agent::Claude, Agent::OpenCode, Agent::Pi];
 
 /// What the keys changed besides the selection.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct State {
-    pub previewing: bool,
-    pub message: String,
-    pub message_ok: bool,
-    pub first_visible: usize,
+pub(crate) struct State {
+    pub(crate) previewing: bool,
+    pub(crate) message: String,
+    pub(crate) message_ok: bool,
+    pub(crate) first_visible: usize,
 }
 
 /// What a key asks the loop to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
+pub(crate) enum Action {
     None,
     Quit,
     /// Copy the prompt for the selected session.
@@ -41,7 +41,7 @@ pub enum Action {
 
 /// Act on a key: move the selection, toggle the preview, or ask for a copy or a quit.
 /// The message is cleared first, as in the shell.
-pub fn handle_key(browser: &mut Browser, state: &mut State, key: &Key) -> Action {
+pub(crate) fn handle_key(browser: &mut Browser, state: &mut State, key: &Key) -> Action {
     state.message.clear();
     state.message_ok = false;
     match key {
@@ -59,7 +59,7 @@ pub fn handle_key(browser: &mut Browser, state: &mut State, key: &Key) -> Action
 }
 
 /// The escape sequence that asks the terminal to set the clipboard to `text`.
-pub fn osc52(text: &str) -> String {
+pub(crate) fn osc52(text: &str) -> String {
     format!("\x1b]52;c;{}\x07", STANDARD.encode(text))
 }
 
@@ -214,7 +214,7 @@ fn copy_selected(browser: &Browser, env: &Env) -> (String, bool) {
 
 /// Run the browser on the terminal and return the exit code: 0 when you quit, 1 when
 /// there are no sessions or you press Ctrl-C.
-pub fn run(env: &Env) -> Result<i32> {
+pub(crate) fn run(env: &Env) -> Result<i32> {
     let cwd = env.working_directory()?;
     let mut browser = load(env, &cwd);
     let style = Style::from_env(env);

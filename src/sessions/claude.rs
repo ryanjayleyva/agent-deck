@@ -6,7 +6,7 @@ use std::path::Path;
 use super::lines::{flat, has_pair, lines, parse, quoted_value};
 
 /// The title Claude Code gave the session, else the first message you typed.
-pub fn title(path: &Path) -> String {
+pub(crate) fn title(path: &Path) -> String {
     ai_title(path)
         .filter(|t| !t.is_empty())
         .or_else(|| first_prompt(path))
@@ -36,14 +36,14 @@ fn first_prompt(path: &Path) -> Option<String> {
 }
 
 /// The `cwd` of the first line that has one, with no unescaping.
-pub fn project_directory(path: &Path) -> String {
+pub(crate) fn project_directory(path: &Path) -> String {
     lines(path)
         .find_map(|l| quoted_value(&l, "cwd").map(str::to_string))
         .unwrap_or_default()
 }
 
 /// The last `count` messages as `you: ...` and `ai: ...` lines.
-pub fn latest_messages(path: &Path, count: usize) -> Vec<String> {
+pub(crate) fn latest_messages(path: &Path, count: usize) -> Vec<String> {
     let mut last = VecDeque::new();
     for value in lines(path).filter_map(|l| parse(&l)) {
         let typed = value.get("type").and_then(|t| t.as_str());

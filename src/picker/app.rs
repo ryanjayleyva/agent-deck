@@ -6,8 +6,9 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::config::load_config;
 use super::render::{Screen, render};
-use super::{Picker, installed_binary, load_config, read_last, remember};
+use super::{Picker, installed_binary, read_last, remember};
 use crate::env::Env;
 use crate::error::{Error, Result};
 use crate::text::scrub_control_chars;
@@ -18,14 +19,14 @@ use crate::words::{MAX_LINE, split};
 
 /// What the keys changed besides the picker.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct State {
-    pub message: String,
-    pub first_visible: usize,
+pub(crate) struct State {
+    pub(crate) message: String,
+    pub(crate) first_visible: usize,
 }
 
 /// What a key asks the loop to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
+pub(crate) enum Action {
     None,
     /// Launch the selected agent.
     Launch,
@@ -39,7 +40,7 @@ fn can_launch(picker: &Picker) -> bool {
 }
 
 /// Act on a key while browsing or filtering. The message is cleared first.
-pub fn handle_key(picker: &mut Picker, state: &mut State, key: &Key) -> Action {
+pub(crate) fn handle_key(picker: &mut Picker, state: &mut State, key: &Key) -> Action {
     state.message.clear();
     if picker.filtering {
         match key {
@@ -206,7 +207,7 @@ fn ask_arguments(
 /// Run the picker: `args` are the arguments after `pick` (`--config <path>`).
 /// Returns the exit code. Launching an agent replaces the process, so it only
 /// returns for an error or when the input ends.
-pub fn run(args: &[String], env: &Env) -> Result<i32> {
+pub(crate) fn run(args: &[String], env: &Env) -> Result<i32> {
     let path = parse_args(args)?;
     let config = load_config(path.as_deref(), env)?;
     let source = config_source(path.as_deref(), env);

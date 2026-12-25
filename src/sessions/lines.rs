@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 
 /// Lines of a file, converted lossily. A file that can't be read has no lines.
-pub fn lines(path: &Path) -> impl Iterator<Item = String> {
+pub(crate) fn lines(path: &Path) -> impl Iterator<Item = String> {
     let mut reader = File::open(path).ok().map(BufReader::new);
     std::iter::from_fn(move || {
         let mut buf = Vec::new();
@@ -24,20 +24,20 @@ pub fn lines(path: &Path) -> impl Iterator<Item = String> {
 }
 
 /// A line parsed as JSON. A damaged line is skipped, not fatal.
-pub fn parse(line: &str) -> Option<Value> {
+pub(crate) fn parse(line: &str) -> Option<Value> {
     serde_json::from_str(line).ok()
 }
 
 /// Whether the raw line holds `"key": "value"`, with or without the space, like
 /// `grep -E '"key": ?"value"'`.
-pub fn has_pair(line: &str, key: &str, value: &str) -> bool {
+pub(crate) fn has_pair(line: &str, key: &str, value: &str) -> bool {
     line.contains(&format!("\"{key}\":\"{value}\""))
         || line.contains(&format!("\"{key}\": \"{value}\""))
 }
 
 /// The first `"key": "value"` in a raw line, with no unescaping, like
 /// `grep -o -E '"key": ?"[^"]*"'`.
-pub fn quoted_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn quoted_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let needle = format!("\"{key}\":");
     line.match_indices(&needle).find_map(|(at, _)| {
         let rest = &line[at + needle.len()..];
@@ -47,7 +47,7 @@ pub fn quoted_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 /// Every run of whitespace becomes one space, so a message fits on one line.
-pub fn flat(text: &str) -> String {
+pub(crate) fn flat(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_space = false;
     for c in text.chars() {
