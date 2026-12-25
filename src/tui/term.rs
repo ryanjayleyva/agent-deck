@@ -241,8 +241,51 @@ impl ByteSource for Terminal {
     }
 }
 
+/// Write one frame, or any text meant for the screen, to standard output and flush it.
+pub(crate) fn draw(text: &str) -> io::Result<()> {
+    write_and_flush(&mut io::stdout().lock(), text)
+}
+
+/// Write `text` to `out`, then flush, so it is on the screen before the next key wait.
+fn write_and_flush(out: &mut impl Write, text: &str) -> io::Result<()> {
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}
+
 impl Drop for Terminal {
     fn drop(&mut self) {
         self.restore();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Records the bytes and whether the last write was flushed.
+    #[derive(Default)]
+    struct Spy {
+        bytes: Vec<u8>,
+        flushed: bool,
+    }
+
+    impl Write for Spy {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.flushed = false;
+            self.bytes.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushed = true;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_frame_is_written_whole_and_flushed() {
+        let mut spy = Spy::default();
+        write_and_flush(&mut spy, "frame\n").unwrap();
+        assert_eq!(spy.bytes, b"frame\n");
+        assert!(spy.flushed);
     }
 }

@@ -15,7 +15,7 @@ use crate::error::Result;
 use crate::handoff::{Agent, handoff};
 use crate::tui::keys::{Key, read_key};
 use crate::tui::style::Style;
-use crate::tui::term::Terminal;
+use crate::tui::term::{Terminal, draw};
 use crate::{clipboard, opencode, sessions, text};
 
 /// The agents with a section, in alphabetical order.
@@ -224,8 +224,7 @@ pub(crate) fn run(env: &Env) -> Result<i32> {
             "No sessions found\n\n{}Press any key to close{}",
             style.dim, style.reset
         );
-        std::io::stdout().write_all(notice.as_bytes())?;
-        std::io::stdout().flush()?;
+        draw(&notice)?;
         // A resize is not a key press.
         while read_key(&mut terminal)? == Some(Key::Resize) {}
         return Ok(1);
@@ -255,10 +254,7 @@ pub(crate) fn run(env: &Env) -> Result<i32> {
         };
         let frame = render(&screen, &mut reader);
         state.first_visible = frame.first_visible;
-        let mut out = std::io::stdout().lock();
-        out.write_all(frame.text.as_bytes())?;
-        out.flush()?;
-        drop(out);
+        draw(&frame.text)?;
 
         let Some(key) = read_key(&mut terminal)? else {
             return Ok(i32::from(terminal.signaled()));
