@@ -1,5 +1,7 @@
 # agent-deck
 
+![agent-deck in a Rex window](assets/rex-agent-launcher-preview.png)
+
 agent-deck starts a terminal coding agent with one keypress and hands your work
 from one agent to another. Browse your earlier sessions, press Enter, and it
 copies a prompt that points the next agent at the old transcript. Paste it into
