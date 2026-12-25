@@ -9,6 +9,7 @@ pub mod handoff;
 pub mod install;
 pub mod login_path;
 pub mod naming;
+pub mod open_url;
 pub mod opencode;
 pub mod picker;
 pub mod sessions;
