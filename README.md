@@ -7,8 +7,8 @@ any agent that can read files and it picks up the task where the last one
 stopped.
 
 It supports Claude Code, OpenCode and Pi. It runs on macOS only. It has key
-bindings for [Rex](https://www.superlogical.com/rex/docs) and WezTerm, and
-`agent-deck pick` works in any terminal.
+bindings for [Rex](https://www.superlogical.com/rex/docs) and
+[WezTerm](https://wezterm.org/), and `agent-deck pick` works in any terminal.
 
 agent-deck does not install agents. Install the ones you want yourself.
 
@@ -284,9 +284,9 @@ the clone if you no longer want it.
 **An agent shows as "Not installed" but it is installed.** agent-deck finds
 agents on your `PATH`, and it asks your login shell (`$SHELL`, else `zsh`) for
 that `PATH`, so entries added in `~/.zshrc` or `~/.bashrc` count. If the shell
-takes more than 3 seconds, the current `PATH` is used instead. Check that `which
-<agent>` works in a fresh terminal. If the binary has another name, add it to
-the agent's line in your agents file.
+takes more than 3 seconds, the current `PATH` is used instead. Check that
+`which <agent>` works in a fresh terminal. If the binary has another name, add
+it to the agent's line in your agents file.
 
 **The pane says the binary was not found.** Build or install it as shown above,
 or set the `bin` option.
@@ -318,15 +318,16 @@ git worktree add ../agent-deck-shell shell-final
 AGENT_DECK_SHELL_DIR=../agent-deck-shell cargo test
 ```
 
-Without `AGENT_DECK_SHELL_DIR` those tests are skipped.
+Without `AGENT_DECK_SHELL_DIR` those tests are skipped. CI runs them, along
+with `cargo fmt --check`, `cargo audit` and `cargo deny` (see
+[.github/workflows/test.yml](.github/workflows/test.yml)).
 
 `.githooks/pre-commit` loads both terminal modules and needs `rex` installed.
 Enable it with `git config core.hooksPath .githooks`.
 
 `bin/`, `lib/`, `sessions/` and `tests/*.sh` are the earlier shell launcher.
 They are kept for now for the comparison tests and are not part of the Rust
-binary. CI runs them, along with `cargo fmt --check`, `cargo audit` and `cargo
-deny` (see [.github/workflows/test.yml](.github/workflows/test.yml)).
+binary.
 
 ## Feedback
 
