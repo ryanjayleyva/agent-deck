@@ -8,12 +8,13 @@ use crate::error::{Error, Result};
 /// The agents.conf that ships with agent-deck, used when there is no other.
 pub const EMBEDDED_CONFIG: &str = include_str!("../../agents.conf");
 
-/// One line of agents.conf: `Display name|binary[,alt-binary]|install url[|description[|args hint]]`.
+/// One line of agents.conf: `Display name|binary[,alt-binary]|url[|description[|args hint]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentDef {
     pub name: String,
     /// The binaries to look for on PATH, in order.
     pub candidates: Vec<String>,
+    /// Third field. Required so existing files still parse; nothing shows or opens it any more.
     pub url: String,
     /// Shown under the list for the selected row. Empty when the line has none.
     pub description: String,
