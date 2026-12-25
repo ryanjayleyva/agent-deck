@@ -2,7 +2,9 @@
 
 use super::Picker;
 use super::layout::{Banner, plan_layout, plan_window};
+use super::menu::Menu;
 use super::model::{Agent, Row};
+use crate::text::{display_width, fit_width, scrub_control_chars};
 use crate::tui::boxdraw::{box_rule, box_rule_keep_start};
 use crate::tui::style::Style;
 
@@ -22,6 +24,8 @@ pub struct Screen<'a> {
     pub message: &'a str,
     /// Where the list was scrolled to by the previous frame.
     pub first_visible: usize,
+    /// The install menu, drawn in place of the details and the key hints.
+    pub menu: Option<&'a Menu>,
 }
 
 /// A drawn frame, starting with the clear-screen sequence, and the scroll position it chose.
@@ -106,6 +110,90 @@ fn agent_row(screen: &Screen, agent: &Agent, index: usize, inner: usize) -> Stri
     }
 }
 
+/// The width of the method column in the install menu.
+const MENU_LABEL_WIDTH: usize = 13;
+
+/// The install menu: a title, a row for each way to install, and its key hints. Text from
+/// agents.conf is scrubbed of control characters and cut to the terminal's width.
+fn menu_lines(screen: &Screen, menu: &Menu) -> String {
+    let Style {
+        bold,
+        dim,
+        reset,
+        selected,
+        ..
+    } = *screen.style;
+    let room = screen.columns.saturating_sub(4);
+    let mut out = format!(
+        " {bold}Install {} with{reset}\n",
+        scrub_control_chars(&menu.agent)
+    );
+    for (i, row) in menu.rows.iter().enumerate() {
+        let label = format!("{:<MENU_LABEL_WIDTH$}", row.label());
+        let text = fit_width(
+            &scrub_control_chars(&format!("{label}{}", row.command)),
+            room,
+        );
+        if i == menu.choice {
+            let pad = " ".repeat(room.saturating_sub(display_width(&text)));
+            out += &format!(" {selected} {text}{pad} {reset}\n");
+        } else {
+            out += &format!("  {dim}{text}{reset}\n");
+        }
+    }
+    let sep = format!("{dim}  {reset}");
+    let hints = [("j/k", "move"), ("enter", "install"), ("esc", "cancel")]
+        .map(|(k, t)| screen.style.key_hint(k, t));
+    out + &format!(" {}\n", hints.join(&sep))
+}
+
+/// The selected agent: its description, where to install it, and the key hints.
+fn detail_lines(screen: &Screen) -> String {
+    let Style { dim, reset, .. } = *screen.style;
+    let picker = screen.picker;
+    let mut out = String::new();
+    let selected = picker.selected.and_then(|s| picker.agents.get(s));
+    let mut description = scrub_control_chars(selected.map_or("", |a| &a.def.description));
+    if description.chars().count() > screen.columns.saturating_sub(1) {
+        let keep = screen.columns.saturating_sub(2);
+        description = format!("{}…", description.chars().take(keep).collect::<String>());
+    }
+    out += &format!(" {description}\n");
+    match selected {
+        Some(agent) if agent.binary.is_none() => {
+            out += &format!(
+                " {dim}Install: {}{reset}\n",
+                scrub_control_chars(&agent.def.url)
+            );
+        }
+        _ => out += "\n",
+    }
+    let sep = format!("{dim}  {reset}");
+    let hints: &[(&str, &str)] = if picker.filtering {
+        &[
+            ("type", "filter"),
+            ("↑↓", "move"),
+            ("enter", "launch"),
+            ("ctrl+e", "args"),
+            ("esc", "clear"),
+        ]
+    } else {
+        &[
+            ("j/k", "move"),
+            ("enter", "launch or install"),
+            ("1-9", "launch"),
+            ("ctrl+e", "args"),
+            ("/", "filter"),
+        ]
+    };
+    let hints: Vec<String> = hints
+        .iter()
+        .map(|(k, t)| screen.style.key_hint(k, t))
+        .collect();
+    out += &format!(" {}\n", hints.join(&sep));
+    out
+}
+
 /// Draw the whole screen: banner, launch directory, filter line, list, details and footer.
 pub fn render(screen: &Screen) -> Frame {
     let Screen { picker, style, .. } = *screen;
@@ -119,7 +207,12 @@ pub fn render(screen: &Screen) -> Frame {
         reset,
         ..
     } = *style;
-    let layout = plan_layout(screen.rows, screen.columns, picker.view.len());
+    let layout = plan_layout(
+        screen.rows,
+        screen.columns,
+        picker.view.len(),
+        screen.menu.map_or(0, |m| m.rows.len().saturating_sub(1)),
+    );
     let window = plan_window(
         &picker.view,
         picker.selected,
@@ -219,43 +312,17 @@ pub fn render(screen: &Screen) -> Frame {
     out += &box_rule(style, inner, '╰', '╯', "", &down_note);
     out += "\n";
 
-    // The selected agent: its description, then where to install it.
-    let selected = picker.selected.and_then(|s| picker.agents.get(s));
-    let mut description = selected.map_or("", |a| &a.def.description).to_string();
-    if description.chars().count() > screen.columns.saturating_sub(1) {
-        let keep = screen.columns.saturating_sub(2);
-        description = format!("{}…", description.chars().take(keep).collect::<String>());
-    }
-    out += &format!(" {description}\n");
-    match selected {
-        Some(agent) if agent.binary.is_none() => {
-            out += &format!(" {dim}Install: {}{reset}\n", agent.def.url);
-        }
-        _ => out += "\n",
-    }
-    let sep = format!("{dim}  {reset}");
-    let hints: &[(&str, &str)] = if picker.filtering {
-        &[
-            ("type", "filter"),
-            ("↑↓", "move"),
-            ("enter", "launch"),
-            ("ctrl+e", "args"),
-            ("esc", "clear"),
-        ]
+    if let Some(menu) = screen.menu {
+        out += &menu_lines(screen, menu);
     } else {
-        &[
-            ("j/k", "move"),
-            ("enter", "launch or install"),
-            ("1-9", "launch"),
-            ("ctrl+e", "args"),
-            ("/", "filter"),
-        ]
-    };
-    let hints: Vec<String> = hints.iter().map(|(k, t)| style.key_hint(k, t)).collect();
-    out += &format!(" {}\n", hints.join(&sep));
-
+        out += &detail_lines(screen);
+    }
     if !screen.message.is_empty() {
-        out += &format!("\n {yellow}{}{reset}\n", screen.message);
+        // The message can carry text from agents.conf.
+        out += &format!(
+            "\n {yellow}{}{reset}\n",
+            scrub_control_chars(screen.message)
+        );
     }
     Frame {
         text: out,
@@ -266,6 +333,7 @@ pub fn render(screen: &Screen) -> Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install::Method;
     use crate::picker::parse;
 
     // The expected frames were captured from the shell's `draw` (bin/agent-picker, with
@@ -304,6 +372,39 @@ mod tests {
             truecolor: true,
             message,
             first_visible: 0,
+            menu: None,
+        })
+    }
+
+    fn menu() -> Menu {
+        let methods = vec![
+            Method {
+                name: "brew",
+                command: "brew install --cask claude-code".to_string(),
+            },
+            Method {
+                name: "curl",
+                command: "curl -fsSL https://claude.ai/install.sh | bash".to_string(),
+            },
+        ];
+        Menu::new("Delta Tool", methods, "https://d.example")
+    }
+
+    fn menu_frame(menu: &Menu, style: &Style, rows: usize, columns: usize) -> Frame {
+        let mut picker = picker();
+        picker.toggle_missing();
+        picker.selected = Some(3);
+        render(&Screen {
+            picker: &picker,
+            style,
+            rows,
+            columns,
+            cwd: CWD,
+            home: Some("/Users/me"),
+            truecolor: true,
+            message: "",
+            first_visible: 0,
+            menu: Some(menu),
         })
     }
 
@@ -545,9 +646,121 @@ mod tests {
             truecolor: false,
             message: "",
             first_visible: 0,
+            menu: None,
         };
         let text = render(&screen).text;
         assert!(text.contains(" \x1b[38;5;173m  ▄█  ▄█  ▄█\x1b[0m\n"));
         assert!(text.contains("Launch in /Users/me/work/project"));
+    }
+
+    /// The menu's lines, from its title on.
+    fn menu_part(frame: &Frame) -> Vec<&str> {
+        let lines: Vec<&str> = frame.text.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| l.contains("Install ") && l.ends_with(" with\x1b[0m"))
+            .unwrap();
+        lines[at..].to_vec()
+    }
+
+    #[test]
+    fn the_menu_replaces_the_details() {
+        let frame = menu_frame(&menu(), &Style::new(true), 24, 80);
+        assert_eq!(
+            menu_part(&frame),
+            [
+                " \x1b[1mInstall Delta Tool with\x1b[0m",
+                " \x1b[44m\x1b[30m Homebrew     brew install --cask claude-code                                 \x1b[0m",
+                "  \x1b[2mcurl         curl -fsSL https://claude.ai/install.sh | bash\x1b[0m",
+                "  \x1b[2mInstall page https://d.example\x1b[0m",
+                " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m install\x1b[0m\x1b[2m  \x1b[0m\x1b[34mesc\x1b[0m\x1b[2m cancel\x1b[0m",
+            ]
+        );
+        assert!(!frame.text.contains("A very long") && !frame.text.contains("launch or install"));
+    }
+
+    #[test]
+    fn the_highlight_follows_the_choice_and_inverts_without_color() {
+        let mut menu = menu();
+        menu.choice = 2;
+        let text = menu_frame(&menu, &Style::new(false), 24, 60).text;
+        assert!(text.contains("\n  \x1b[2mHomebrew     brew install --cask claude-code\x1b[0m\n"));
+        let bar = format!(
+            "\n \x1b[7m {:<56} \x1b[0m\n",
+            "Install page https://d.example"
+        );
+        assert!(text.contains(&bar));
+    }
+
+    #[test]
+    fn long_rows_are_cut_to_the_width() {
+        let frame = menu_frame(&menu(), &Style::new(true), 24, 30);
+        let part = menu_part(&frame);
+        assert_eq!(
+            part[1],
+            " \x1b[44m\x1b[30m Homebrew     brew install… \x1b[0m"
+        );
+        assert_eq!(part[2], "  \x1b[2mcurl         curl -fsSL h…\x1b[0m");
+    }
+
+    #[test]
+    fn the_menu_takes_rows_from_the_list() {
+        let list_rows = |menu: Option<&Menu>| {
+            let mut picker = picker();
+            picker.toggle_missing();
+            let screen = Screen {
+                picker: &picker,
+                style: &Style::new(true),
+                rows: 20,
+                columns: 80,
+                cwd: CWD,
+                home: None,
+                truecolor: true,
+                message: "",
+                first_visible: 0,
+                menu,
+            };
+            render(&screen)
+                .text
+                .lines()
+                .filter(|l| l.contains('│'))
+                .count()
+        };
+        // The menu is two lines taller than the details it replaces.
+        assert_eq!(list_rows(None), 5);
+        assert_eq!(list_rows(Some(&menu())), 3);
+    }
+
+    #[test]
+    fn hostile_text_cannot_inject_escapes() {
+        let hostile = Menu::new(
+            "A\x1b[2Jb",
+            vec![Method {
+                name: "curl",
+                command: "x\x1b]0;t\x07y".to_string(),
+            }],
+            "https://u\x1b[31m.example",
+        );
+        let drawn = menu_frame(&hostile, &Style::new(true), 24, 80);
+        let part = menu_part(&drawn).join("\n");
+        assert!(part.contains("Install A [2Jb with"));
+        assert!(part.contains("curl         x ]0;t y"));
+        assert!(part.contains("https://u [31m.example"));
+        // Only the picker's own escapes (they all start with ESC [) remain.
+        assert_eq!(part.matches('\x1b').count(), part.matches("\x1b[").count());
+        assert!(!part.contains('\x07'));
+        let shown = frame(
+            &picker(),
+            &Style::new(true),
+            24,
+            80,
+            CWD,
+            "Install: https://u\x1b[2J",
+        );
+        assert!(
+            shown
+                .text
+                .contains(" \x1b[33mInstall: https://u [2J\x1b[0m")
+        );
     }
 }
