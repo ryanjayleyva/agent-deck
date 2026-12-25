@@ -2,7 +2,7 @@
 name = "agent-deck"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Hand off your work between Claude Code, Codex, OpenCode, and Pi without starting over, from any terminal"
 readme = "README.md"
 repository = "https://github.com/ryanjayleyva/agent-deck"
