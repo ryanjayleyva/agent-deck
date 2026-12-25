@@ -35,7 +35,7 @@ fn first_text(env: &Env, id: &str, column: &str) -> String {
 
 /// The top-level sessions, newest first. Subagent sessions are left out, and so
 /// is an id that could not be read back.
-pub fn list(env: &Env) -> Vec<Session> {
+pub(crate) fn list(env: &Env) -> Vec<Session> {
     let sql = "select id, directory, time_updated / 1000 as seconds \
         from session_v2 where parent_id is null order by time_updated desc";
     rows(env, sql)

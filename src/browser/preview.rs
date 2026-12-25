@@ -4,21 +4,21 @@ use crate::text::{display_width, scrub_control_chars};
 use crate::tui::style::Style;
 
 /// How many of a session's latest messages the preview reads.
-pub const PREVIEW_MESSAGES: usize = 8;
+pub(crate) const PREVIEW_MESSAGES: usize = 8;
 
 /// The lines of the preview, once plain and once with colors. The padding needs
 /// the width of the text without the colors.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreviewLines {
-    pub plain: Vec<String>,
-    pub colored: Vec<String>,
+pub(crate) struct PreviewLines {
+    pub(crate) plain: Vec<String>,
+    pub(crate) colored: Vec<String>,
 }
 
 /// Exactly `rows` lines for the messages (`you: ...` and `ai: ...`, as the readers
 /// give them) in a box `box_inner` columns wide: each message at most two lines,
 /// the last lines kept, and empty lines on top when there are fewer. No messages
 /// gives a note saying so.
-pub fn build_preview(
+pub(crate) fn build_preview(
     style: &Style,
     box_inner: usize,
     messages: &[String],

@@ -15,7 +15,7 @@ use crate::handoff::{Agent, projects_dir, sorted_entries};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     /// Whose session it is.
-    pub agent: Agent,
+    pub(crate) agent: Agent,
     /// Name of the project folder the file sits in.
     pub project: String,
     /// The session's transcript file.

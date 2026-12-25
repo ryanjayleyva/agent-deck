@@ -9,22 +9,22 @@ use crate::naming::{claude_folder_name, pi_folder_name};
 /// One session, as the browser knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserSession {
-    pub agent: Agent,
+    pub(crate) agent: Agent,
     /// The handle the agent's readers take to read it.
-    pub reference: String,
+    pub(crate) reference: String,
     /// The id shown in the detail line.
-    pub id: String,
+    pub(crate) id: String,
     /// Index into `Browser::projects`.
     pub project: usize,
     /// When it was last used, in epoch seconds.
-    pub time: u64,
+    pub(crate) time: u64,
 }
 
 /// A project: one folder of one agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     pub agent: Agent,
-    pub folder: String,
+    pub(crate) folder: String,
     /// Index into `Browser::sessions` of the first session added to it.
     pub newest_session: usize,
     pub session_count: usize,

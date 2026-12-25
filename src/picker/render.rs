@@ -8,28 +8,28 @@ use crate::tui::boxdraw::{box_rule, box_rule_keep_start};
 use crate::tui::style::Style;
 
 /// Everything a frame depends on.
-pub struct Screen<'a> {
-    pub picker: &'a Picker,
-    pub style: &'a Style,
-    pub rows: usize,
-    pub columns: usize,
+pub(crate) struct Screen<'a> {
+    pub(crate) picker: &'a Picker,
+    pub(crate) style: &'a Style,
+    pub(crate) rows: usize,
+    pub(crate) columns: usize,
     /// The current directory as the shell's `$PWD`, shown as "Launch in ...".
-    pub cwd: &'a str,
+    pub(crate) cwd: &'a str,
     /// `$HOME`, shortened to `~` in the directory.
-    pub home: Option<&'a str>,
+    pub(crate) home: Option<&'a str>,
     /// The terminal supports 24-bit color, for the banner.
-    pub truecolor: bool,
+    pub(crate) truecolor: bool,
     /// What the last key did, or why it did not work.
-    pub message: &'a str,
+    pub(crate) message: &'a str,
     /// Where the list was scrolled to by the previous frame.
-    pub first_visible: usize,
+    pub(crate) first_visible: usize,
 }
 
 /// A drawn frame, starting with the clear-screen sequence, and the scroll position it chose.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame {
-    pub text: String,
-    pub first_visible: usize,
+pub(crate) struct Frame {
+    pub(crate) text: String,
+    pub(crate) first_visible: usize,
 }
 
 const LAUNCH_LABEL: &str = "Launch in ";
@@ -132,7 +132,7 @@ fn detail_lines(screen: &Screen) -> String {
 }
 
 /// Draw the whole screen: banner, launch directory, filter line, list, details and footer.
-pub fn render(screen: &Screen) -> Frame {
+pub(crate) fn render(screen: &Screen) -> Frame {
     let Screen { picker, style, .. } = *screen;
     let Style {
         bold,

@@ -5,9 +5,9 @@ use super::config::AgentDef;
 /// An agent from the config, and whether it is installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agent {
-    pub def: AgentDef,
+    pub(crate) def: AgentDef,
     /// The binary found on PATH, `None` when it is not installed.
-    pub binary: Option<String>,
+    pub(crate) binary: Option<String>,
     /// 1 to 9 for the first nine installed agents.
     pub shortcut: Option<u8>,
 }
@@ -26,6 +26,7 @@ pub enum Row {
 /// Everything the picker shows and what is selected.
 #[derive(Debug, Clone)]
 pub struct Picker {
+    /// Every agent in the config, installed or not, in list order.
     pub agents: Vec<Agent>,
     /// The rows on screen, top to bottom.
     pub view: Vec<Row>,
@@ -35,12 +36,15 @@ pub struct Picker {
     pub show_missing: bool,
     /// The user is typing a filter.
     pub filtering: bool,
+    /// What has been typed so far to narrow the list.
     pub filter: String,
     /// Agents on PATH and not on PATH, ignoring the filter.
     pub installed_count: usize,
+    /// Agents not found on PATH, ignoring the filter.
     pub missing_count: usize,
     /// The same, for the agents that match the filter.
     pub installed_match_count: usize,
+    /// Not-installed agents that match the filter.
     pub missing_match_count: usize,
 }
 
@@ -94,7 +98,7 @@ impl Picker {
     }
 
     /// The selected agent, if the filter leaves one.
-    pub fn selected_agent(&self) -> Option<&Agent> {
+    pub(crate) fn selected_agent(&self) -> Option<&Agent> {
         self.selected.and_then(|i| self.agents.get(i))
     }
 
@@ -112,7 +116,7 @@ impl Picker {
     }
 
     /// The agent behind number key `n` (1 to 9).
-    pub fn agent_for_shortcut(&self, n: u8) -> Option<usize> {
+    pub(crate) fn agent_for_shortcut(&self, n: u8) -> Option<usize> {
         self.agents.iter().position(|a| a.shortcut == Some(n))
     }
 
@@ -127,7 +131,7 @@ impl Picker {
     }
 
     /// Rebuild `view` from the agents that match the filter.
-    pub fn build_view(&mut self) {
+    pub(crate) fn build_view(&mut self) {
         let mut installed = Vec::new();
         let mut missing = Vec::new();
         for (i, agent) in self.agents.iter().enumerate() {
@@ -164,7 +168,7 @@ impl Picker {
     }
 
     /// Select the first agent in the view, or nothing when the filter matches none.
-    pub fn select_first_listed(&mut self) {
+    pub(crate) fn select_first_listed(&mut self) {
         self.selected = self.view.iter().find_map(|row| match row {
             Row::Agent(i) => Some(*i),
             _ => None,

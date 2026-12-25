@@ -8,7 +8,7 @@
 use std::fmt;
 
 /// The longest line accepted, in bytes. A pasted blob is refused, not launched.
-pub const MAX_LINE: usize = 4096;
+pub(crate) const MAX_LINE: usize = 4096;
 
 /// Why a line could not be split.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +16,7 @@ pub enum SplitError {
     /// A quote was opened and never closed. The shell would launch with the quote
     /// kept in the word; a launcher is safer asking again.
     UnterminatedQuote,
-    /// The line is longer than [`MAX_LINE`].
+    /// The line is longer than `MAX_LINE`.
     TooLong,
     /// A NUL byte cannot be part of an argument, so exec would refuse it.
     Nul,

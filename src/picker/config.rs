@@ -11,6 +11,7 @@ pub const EMBEDDED_CONFIG: &str = include_str!("../../agents.conf");
 /// One line of agents.conf: `Display name|binary[,alt-binary]|url[|description[|args hint]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentDef {
+    /// The first field: the agent's name as the list shows it.
     pub name: String,
     /// The binaries to look for on PATH, in order.
     pub candidates: Vec<String>,
@@ -27,6 +28,7 @@ pub struct AgentDef {
 pub struct Config {
     /// Sorted as the shell sorts the whole lines, ignoring case.
     pub agents: Vec<AgentDef>,
+    /// Lines left out of `agents` for the wrong field count or an empty name, binary or url.
     pub skipped: usize,
 }
 
@@ -67,7 +69,7 @@ pub fn parse(text: &str) -> Config {
 /// Read the config. `path` is `--config`; without it the file is
 /// `$XDG_CONFIG_HOME/agent-deck/agents.conf` (default `~/.config/agent-deck/`) when it
 /// exists, else the embedded one. A `--config` file that cannot be read is an error.
-pub fn load_config(path: Option<&Path>, env: &Env) -> Result<Config> {
+pub(crate) fn load_config(path: Option<&Path>, env: &Env) -> Result<Config> {
     if let Some(path) = path {
         let text = std::fs::read_to_string(path).map_err(|_| {
             Error::Failed(format!(

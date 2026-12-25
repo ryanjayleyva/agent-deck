@@ -37,7 +37,7 @@ impl Env {
 
     /// First executable file called `name` on `PATH`. With no `PATH` at all it looks in
     /// the usual system folders, as bash does. Empty entries are not searched.
-    pub fn find_executable(&self, name: &str) -> Option<PathBuf> {
+    pub(crate) fn find_executable(&self, name: &str) -> Option<PathBuf> {
         let path = self
             .get("PATH")
             .unwrap_or(OsStr::new("/usr/local/bin:/usr/bin:/bin"));
@@ -50,7 +50,7 @@ impl Env {
     /// The current directory as the user sees it. `$PWD` is used only when it is the same
     /// directory as the real one, so a stale value from the caller is never shown or passed
     /// on (zsh does the same at startup).
-    pub fn working_directory(&self) -> Result<String> {
+    pub(crate) fn working_directory(&self) -> Result<String> {
         use std::os::unix::fs::MetadataExt;
         let real = std::env::current_dir().map_err(|e| {
             Error::Failed(format!(
@@ -68,7 +68,7 @@ impl Env {
     }
 
     /// Value of `key`, or `None` when it is unset or empty.
-    pub fn get(&self, key: &str) -> Option<&OsStr> {
+    pub(crate) fn get(&self, key: &str) -> Option<&OsStr> {
         self.vars
             .get(OsStr::new(key))
             .map(OsString::as_os_str)

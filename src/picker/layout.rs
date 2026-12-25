@@ -10,7 +10,7 @@ const RESERVED_LINES: usize = 10;
 
 /// The banner above the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Banner {
+pub(crate) enum Banner {
     /// Three claw slashes, three rows tall.
     Logo,
     /// A single line with the name.
@@ -19,18 +19,18 @@ pub enum Banner {
 
 /// What the layout does with the terminal's size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Layout {
-    pub banner: Banner,
+pub(crate) struct Layout {
+    pub(crate) banner: Banner,
     /// Lines the banner takes.
-    pub header_rows: usize,
+    pub(crate) header_rows: usize,
     /// Rows the list gets, headings included.
-    pub visible_rows: usize,
+    pub(crate) visible_rows: usize,
     /// Width between the corners of the box.
-    pub box_inner: usize,
+    pub(crate) box_inner: usize,
 }
 
 /// Share the screen out for a terminal of `rows` by `columns` and a list of `view_len` rows.
-pub fn plan_layout(rows: usize, columns: usize, view_len: usize) -> Layout {
+pub(crate) fn plan_layout(rows: usize, columns: usize, view_len: usize) -> Layout {
     let (banner, header_rows) = if rows >= LOGO_ROWS && columns >= LOGO_COLUMNS {
         (Banner::Logo, 3)
     } else {
@@ -50,17 +50,17 @@ pub fn plan_layout(rows: usize, columns: usize, view_len: usize) -> Layout {
 
 /// Which rows of the view are drawn, as positions starting at 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Window {
-    pub first_visible: usize,
-    pub last_visible: usize,
+pub(crate) struct Window {
+    pub(crate) first_visible: usize,
+    pub(crate) last_visible: usize,
     /// Agents scrolled out of sight above and below.
-    pub above: usize,
-    pub below: usize,
+    pub(crate) above: usize,
+    pub(crate) below: usize,
 }
 
 /// Scroll so that agent `selected` is drawn with the heading right above it.
 /// `first_visible` is where the window was before.
-pub fn plan_window(
+pub(crate) fn plan_window(
     view: &[Row],
     selected: Option<usize>,
     first_visible: usize,

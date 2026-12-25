@@ -8,7 +8,7 @@ mod fsutil;
 pub mod handoff;
 pub mod login_path;
 pub mod naming;
-pub mod opencode;
+pub(crate) mod opencode;
 pub mod picker;
 pub mod sessions;
 pub mod text;
@@ -17,13 +17,12 @@ pub mod words;
 
 pub use env::Env;
 pub use error::{Error, Result};
-pub use handoff::Handoff;
 
 /// Subcommands, in the order they are listed in the usage text.
 pub const SUBCOMMANDS: [&str; 4] = ["pick", "sessions", "handoff", "export"];
 
 /// Usage text printed when the command line is wrong.
-pub const USAGE: &str = "usage: agent-deck <pick|sessions|handoff|export> [args]";
+const USAGE: &str = "usage: agent-deck <pick|sessions|handoff|export> [args]";
 
 /// What a subcommand wants done: print `stdout`, and copy `clipboard` if set.
 #[derive(Debug, PartialEq, Eq)]

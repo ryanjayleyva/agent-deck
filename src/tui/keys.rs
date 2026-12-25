@@ -7,7 +7,9 @@ use std::io;
 pub enum Key {
     /// A character, including space, enter (`\n` or `\r`) and control characters.
     Char(char),
+    /// The up arrow.
     Up,
+    /// The down arrow.
     Down,
     /// A lone escape, with nothing after it.
     Escape,

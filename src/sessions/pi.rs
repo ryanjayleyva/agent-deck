@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::lines::{flat, has_pair, lines, parse, quoted_value};
 
 /// The name you gave the session, else the first message you typed.
-pub fn title(path: &Path) -> String {
+pub(crate) fn title(path: &Path) -> String {
     session_name(path)
         .filter(|t| !t.is_empty())
         .or_else(|| first_prompt(path))
@@ -56,7 +56,7 @@ fn first_prompt(path: &Path) -> Option<String> {
 }
 
 /// The `cwd` in the header, which is the first line.
-pub fn project_directory(path: &Path) -> String {
+pub(crate) fn project_directory(path: &Path) -> String {
     lines(path)
         .next()
         .and_then(|l| quoted_value(&l, "cwd").map(str::to_string))
@@ -64,7 +64,7 @@ pub fn project_directory(path: &Path) -> String {
 }
 
 /// The last `count` messages as `you: ...` and `ai: ...` lines.
-pub fn latest_messages(path: &Path, count: usize) -> Vec<String> {
+pub(crate) fn latest_messages(path: &Path, count: usize) -> Vec<String> {
     let mut last = VecDeque::new();
     for value in lines(path).filter_map(|l| parse(&l)) {
         if value.get("type").and_then(Value::as_str) != Some("message") {

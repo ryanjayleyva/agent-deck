@@ -151,7 +151,7 @@ impl Terminal {
     /// back to the keys mode. At most `max + 1` bytes are kept, the rest of the line is
     /// dropped. `None` is the end of the input (ctrl+d on an empty line) or a signal.
     /// The terminal is back in keys mode on every path, errors included.
-    pub fn read_line(&mut self, prompt: &str, max: usize) -> io::Result<Option<String>> {
+    pub(crate) fn read_line(&mut self, prompt: &str, max: usize) -> io::Result<Option<String>> {
         let original = self.saved.lock().ok().and_then(|s| s.clone());
         if let Some(modes) = &original {
             stty(&[modes])?;

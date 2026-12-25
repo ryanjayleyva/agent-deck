@@ -10,7 +10,7 @@ use std::path::Path;
 /// The content goes to a new file next to it and is renamed over `file`, so a crash
 /// leaves the old content or the new one, never half of it, and a link at `file` is
 /// replaced instead of written through.
-pub fn write_private(file: &Path, content: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(file: &Path, content: &[u8]) -> io::Result<()> {
     let name = file.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let mut temp_name = std::ffi::OsString::from(".");
     temp_name.push(name);
