@@ -2,11 +2,19 @@
 
 use crate::env::Env;
 
+/// A way to get an agent: the two installers, or its install page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    Brew,
+    Curl,
+    /// The agent's install page. [`options`] never returns it; the install menu adds it.
+    Docs,
+}
+
 /// One way to install an agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Method {
-    /// `"brew"` or `"curl"`.
-    pub name: &'static str,
+    pub way: Way,
     /// The command shown to the user, such as `brew install --cask claude-code`.
     pub command: String,
 }
@@ -51,41 +59,43 @@ pub fn options(binary: &str, env: &Env) -> Result<Vec<Method>, OptionsError> {
             None => format!("brew install {package}"),
         };
         methods.push(Method {
-            name: "brew",
+            way: Way::Brew,
             command,
         });
     }
     methods.push(Method {
-        name: "curl",
+        way: Way::Curl,
         command: format!("curl -fsSL {url} | bash"),
     });
     Ok(methods)
 }
 
+/// A `PATH` of just `dir`, with a stub `brew` in it when `brew` is true. For tests.
+#[cfg(test)]
+pub(crate) fn env_with_brew(dir: &tempfile::TempDir, brew: bool) -> Env {
+    use std::os::unix::fs::PermissionsExt;
+    if brew {
+        let p = dir.path().join("brew");
+        std::fs::write(&p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    Env::from_pairs([("PATH", dir.path().as_os_str())])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
-
-    fn env_with_brew(dir: &tempfile::TempDir, brew: bool) -> Env {
-        if brew {
-            let p = dir.path().join("brew");
-            std::fs::write(&p, "#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        Env::from_pairs([("PATH", dir.path().as_os_str())])
-    }
 
     #[test]
     fn claude_with_brew_lists_cask_then_curl() {
         let dir = tempfile::tempdir().unwrap();
         let got = options("claude", &env_with_brew(&dir, true)).unwrap();
-        let lines: Vec<_> = got.iter().map(|m| (m.name, m.command.as_str())).collect();
+        let lines: Vec<_> = got.iter().map(|m| (m.way, m.command.as_str())).collect();
         assert_eq!(
             lines,
             [
-                ("brew", "brew install --cask claude-code"),
-                ("curl", "curl -fsSL https://claude.ai/install.sh | bash"),
+                (Way::Brew, "brew install --cask claude-code"),
+                (Way::Curl, "curl -fsSL https://claude.ai/install.sh | bash"),
             ]
         );
     }
@@ -95,7 +105,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let got = options("pi", &env_with_brew(&dir, false)).unwrap();
         assert_eq!(got.len(), 1);
-        assert_eq!(got[0].name, "curl");
+        assert_eq!(got[0].way, Way::Curl);
     }
 
     #[test]
