@@ -62,7 +62,7 @@ When the agent you choose exits, its pane closes, because `exit_behavior` defaul
 ## What was checked
 
 - With the earlier layout of the module (`wezterm.lua` in the repo root), WezTerm 20240203-110809-5046fc22 loaded the config, `wezterm show-keys` listed the leader and the bindings, and the owner tried the chords by hand and they worked.
-- The module in `integrations/` was run only against a stand-in for WezTerm in LuaJIT: it adds the leader, the seven bindings and `top_level` splits, keeps an existing leader and existing keys, and skips a binding set to `false`. It has not been loaded in WezTerm since the move, because WezTerm was not installed on the machine used. Update `require("agent-deck.wezterm")` in `~/.wezterm.lua` to `require("agent-deck.integrations.wezterm")`.
+- The module in `integrations/` is checked in CI against a stand-in for WezTerm in LuaJIT (`tests/lua/check_integrations.lua`): it adds the leader, the seven bindings and `top_level` splits, keeps an existing leader and existing keys, and skips a binding set to `false`. After the move to `integrations/`, the owner tried the chords by hand in WezTerm and they behaved the same, and `wezterm show-keys` (20240203-110809-5046fc22) lists the leader and all seven bindings. If your `~/.wezterm.lua` still has `require("agent-deck.wezterm")`, change it to `require("agent-deck.integrations.wezterm")`.
 - The start-up script is shared with Rex and run by `tests/launcher_script.rs`.
 
 | Used | Page | Quoted from the page |
