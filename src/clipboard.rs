@@ -1,4 +1,4 @@
-//! Copy text with whichever clipboard tool this system has.
+//! Copy text with `pbcopy`, the macOS clipboard tool.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -7,33 +7,21 @@ use std::time::{Duration, Instant};
 
 use crate::env::Env;
 
-/// Clipboard tools in the order they are tried, with their arguments.
-const TOOLS: [(&str, &[&str]); 4] = [
-    ("pbcopy", &[]),
-    ("wl-copy", &[]),
-    ("xclip", &["-selection", "clipboard"]),
-    ("xsel", &["--clipboard", "--input"]),
-];
-
 /// How long a tool may take before it is stopped. A tool that hangs must not freeze the
 /// screen, which is in raw mode while it runs.
 const TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Copy `text` (no trailing newline added) with the first tool found on `PATH`.
-/// Returns true only when that tool ran and exited successfully in time. Its output is
+/// Copy `text` (no trailing newline added) with the `pbcopy` found on `PATH`.
+/// Returns true only when it ran and exited successfully in time. Its output is
 /// discarded so it cannot draw on the screen.
 ///
 /// shortcut: the text is written before the wait starts, so a tool that never reads and
 /// a text over the pipe size (64 KiB) would block; the prompts are far shorter.
 pub fn copy(env: &Env, text: &str) -> bool {
-    let Some((tool, args)) = TOOLS
-        .iter()
-        .find_map(|(name, args)| env.find_executable(name).map(|p| (p, *args)))
-    else {
+    let Some(tool) = env.find_executable("pbcopy") else {
         return false;
     };
     let Ok(mut child) = Command::new(tool)
-        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -96,6 +84,14 @@ mod tests {
         let start = Instant::now();
         assert!(!copy(&env, "x"));
         assert!(start.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn only_pbcopy_is_tried() {
+        let (dir, _) = tool("exit 0");
+        std::fs::rename(dir.path().join("pbcopy"), dir.path().join("xclip")).unwrap();
+        let env = Env::from_pairs([("PATH", dir.path().as_os_str())]);
+        assert!(!copy(&env, "x"));
     }
 
     #[test]
