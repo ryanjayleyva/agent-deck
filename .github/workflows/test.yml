@@ -76,6 +76,13 @@ jobs:
           jq --version
           sqlite3 --version
 
+      # LuaJIT stands in for the Lua of Rex and WezTerm (both are Lua 5.1 based). This checks the
+      # two modules load and register their chords, not that they run inside the real terminals.
+      - name: Check that the Rex and WezTerm modules load
+        run: |
+          brew install luajit
+          luajit tests/lua/check_integrations.lua
+
       - uses: actions/cache@v4
         with:
           path: |
