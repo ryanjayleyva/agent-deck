@@ -2,8 +2,9 @@
 //! byte, in a pty. Skipped unless `AGENT_DECK_SHELL_DIR` points at a checkout of the
 //! shell launcher. Enter, number keys and ctrl+e are left to the launch tests.
 //!
-//! agent-deck no longer installs agents, so its frames differ from the shell's in exactly three
-//! ways (see [`ours_as_shell`] and [`shell_as_ours`]); everything else is compared byte for byte.
+//! agent-deck no longer installs agents and tags no row, so its frames differ from the shell's
+//! in exactly three ways (see [`shell_as_ours`] and [`ours_as_shell`]); everything else is
+//! compared byte for byte.
 
 mod common;
 
@@ -225,44 +226,43 @@ fn count_frames(out: &[u8]) -> usize {
     out.windows(4).filter(|w| w == b"\x1b[2J").count()
 }
 
-/// The label agent-deck puts after the name of an agent that is not installed.
-const NOT_INSTALLED_LABEL: &str = " (Not Installed)";
+/// The tag the shell puts after the name of the agent launched last; agent-deck prints none.
+const LAST_USED_TAG: &str = "   (Last used)";
 /// What ends every row of the list: the padding, then the right edge of the box.
 const ROW_END: &str = "\x1b[0m\x1b[2m│\x1b[0m";
 
-/// Map one line of agent-deck's frame to what the shell prints for the same screen, for the
-/// two differences that live in a line of their own:
-///
-/// 1. A row carrying ` (Not Installed)` loses it, and the same number of columns goes back
-///    as spaces just before the right edge (the label was taken out of the padding, so the
-///    row keeps its width). A row without the label (it did not fit a narrow box, or the
-///    agent is installed) is already what the shell prints and is left alone.
-/// 2. In the browse footer (the one with `j/k` and `1-9`), `enter launch` becomes the
-///    shell's `enter launch or install`. The filter footer says `launch` in both programs.
+/// Map one line of agent-deck's frame to what the shell prints, for the footer: in the browse
+/// footer (the one with `j/k` and `1-9`), `enter launch` becomes the shell's
+/// `enter launch or install`. The filter footer says `launch` in both programs.
 fn ours_as_shell(line: &str) -> String {
-    let body = line.trim_end_matches(['\r', '\n']);
-    let carriage_return = &line[body.len()..];
-    if let (Some(at), Some(rest)) = (body.find(NOT_INSTALLED_LABEL), body.strip_suffix(ROW_END)) {
-        let (before, after) = rest.split_at(at);
-        let after = &after[NOT_INSTALLED_LABEL.len()..];
-        let give_back = " ".repeat(NOT_INSTALLED_LABEL.chars().count());
-        return format!("{before}{after}{give_back}{ROW_END}{carriage_return}");
-    }
-    if body.contains("j/k") && body.contains("1-9") {
+    if line.contains("j/k") && line.contains("1-9") {
         let launch = "enter\x1b[0m\x1b[2m launch\x1b[0m";
         return line.replacen(launch, "enter\x1b[0m\x1b[2m launch or install\x1b[0m", 1);
     }
     line.to_string()
 }
 
-/// The third difference: where the shell prints ` Install: <url>` under the description,
-/// agent-deck prints an empty line. The url cannot be recovered from agent-deck's frame, so
-/// the shell's line is emptied instead. Only a line that is exactly that dim text qualifies.
+/// Map one line of the shell's frame to what agent-deck prints, for two differences:
+///
+/// 1. A row carrying `   (Last used)` loses it, and the same number of columns goes back as
+///    spaces just before the right edge (the tag sat in the padding, so the row keeps its
+///    width). A row without the tag (another agent, or the shell dropped it because the box
+///    was too narrow) is already what agent-deck prints and is left alone.
+/// 2. Where the shell prints ` Install: <url>` under the description, agent-deck prints an
+///    empty line. The url cannot be recovered from agent-deck's frame, so the shell's line is
+///    emptied instead. Only a line that is exactly that dim text qualifies.
 fn shell_as_ours(line: &str) -> String {
     let body = line.trim_end_matches(['\r', '\n']);
+    let line_end = &line[body.len()..];
+    if let (Some(at), Some(rest)) = (body.find(LAST_USED_TAG), body.strip_suffix(ROW_END)) {
+        let (before, after) = rest.split_at(at);
+        let after = &after[LAST_USED_TAG.len()..];
+        let give_back = " ".repeat(LAST_USED_TAG.chars().count());
+        return format!("{before}{after}{give_back}{ROW_END}{line_end}");
+    }
     let is_install_line = body.starts_with(" \x1b[2mInstall: ") && body.ends_with("\x1b[0m");
     if is_install_line {
-        return line[body.len()..].to_string();
+        return line_end.to_string();
     }
     line.to_string()
 }
@@ -476,27 +476,26 @@ fn frames_match_the_shell() {
 mod normalizer {
     use super::*;
 
-    const UNSELECTED: &str = "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta\x1b[0m\x1b[2m (Not Installed)   \x1b[0m\x1b[2m│\x1b[0m\r\n";
-    const UNSELECTED_SHELL: &str = "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta\x1b[0m\x1b[2m                   \x1b[0m\x1b[2m│\x1b[0m\r\n";
+    const TAGGED_SHELL: &str = "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 2   Beta\x1b[0m\x1b[2m   (Last used)   \x1b[0m\x1b[2m│\x1b[0m\r\n";
+    const TAGGED_OURS: &str = "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 2   Beta\x1b[0m\x1b[2m                 \x1b[0m\x1b[2m│\x1b[0m\r\n";
     const FOOTER: &str = " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\r\n";
 
     #[test]
-    fn the_label_goes_and_its_columns_come_back_as_padding() {
-        assert_eq!(ours_as_shell(UNSELECTED), UNSELECTED_SHELL);
-        // On the selection bar, with a last-used tag after the label.
-        let ours = "\x1b[44m Pi (Not Installed)   (Last used)  \x1b[0m\x1b[2m│\x1b[0m";
-        let shell = "\x1b[44m Pi   (Last used)                  \x1b[0m\x1b[2m│\x1b[0m";
-        assert_eq!(ours_as_shell(ours), shell);
+    fn the_tag_goes_and_its_columns_come_back_as_padding() {
+        assert_eq!(shell_as_ours(TAGGED_SHELL), TAGGED_OURS);
+        // On the selection bar.
+        let shell = "\x1b[44m Pi   (Last used)  \x1b[0m\x1b[2m│\x1b[0m";
+        let ours = "\x1b[44m Pi                \x1b[0m\x1b[2m│\x1b[0m";
+        assert_eq!(shell_as_ours(shell), ours);
     }
 
     #[test]
-    fn a_row_whose_label_was_cut_by_a_narrow_terminal_is_left_alone() {
-        // The box was too narrow for the label, so agent-deck printed what the shell prints.
+    fn a_row_whose_tag_the_shell_dropped_for_width_is_left_alone() {
         let cut = "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta Tool\x1b[0m\x1b[2m     \x1b[0m\x1b[2m│\x1b[0m\r\n";
-        assert_eq!(ours_as_shell(cut), cut);
+        assert_eq!(shell_as_ours(cut), cut);
         let installed =
             "\x1b[2m│\x1b[0m \x1b[32m●\x1b[0m 1   Alpha\x1b[0m\x1b[2m  \x1b[0m\x1b[2m│\x1b[0m";
-        assert_eq!(ours_as_shell(installed), installed);
+        assert_eq!(shell_as_ours(installed), installed);
     }
 
     #[test]
@@ -529,8 +528,8 @@ mod normalizer {
 
     #[test]
     fn a_whole_frame_is_mapped_line_by_line() {
-        let ours = format!("top\r\n{UNSELECTED}\r\n{FOOTER}");
-        let shell = format!("top\r\n{UNSELECTED_SHELL}\r\n{}", ours_as_shell(FOOTER));
-        assert_eq!(map_lines(&ours, ours_as_shell), shell);
+        let shell = format!("top\r\n{TAGGED_SHELL}\r\n{FOOTER}");
+        let ours = format!("top\r\n{TAGGED_OURS}\r\n{FOOTER}");
+        assert_eq!(map_lines(&shell, shell_as_ours), ours);
     }
 }
