@@ -15,6 +15,7 @@ pub mod picker;
 pub mod sessions;
 pub mod text;
 pub mod tui;
+pub mod words;
 
 pub use env::Env;
 pub use error::{Error, Result};
