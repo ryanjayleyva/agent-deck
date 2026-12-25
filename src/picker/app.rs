@@ -14,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::text::scrub_control_chars;
 use crate::tui::keys::{Key, read_key};
 use crate::tui::style::Style;
-use crate::tui::term::Terminal;
+use crate::tui::term::{Terminal, draw};
 use crate::words::{MAX_LINE, split};
 
 /// What the keys changed besides the picker.
@@ -256,10 +256,7 @@ pub(crate) fn run(args: &[String], env: &Env) -> Result<i32> {
         };
         let frame = render(&screen);
         state.first_visible = frame.first_visible;
-        let mut out = std::io::stdout().lock();
-        out.write_all(frame.text.as_bytes())?;
-        out.flush()?;
-        drop(out);
+        draw(&frame.text)?;
 
         let Some(key) = read_key(&mut terminal)? else {
             return Ok(i32::from(terminal.signaled()));
