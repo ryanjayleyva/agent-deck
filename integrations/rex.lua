@@ -8,7 +8,7 @@
 -- `require("rex-agent-launcher").setup()` keeps working through init.lua.
 --
 -- Needs the agent-deck binary (see docs/integration/rex.md). A third chord opens
--- a browser of your Claude Code or Pi sessions in a pane on the left: space
+-- a browser of your Claude Code, OpenCode or Pi sessions in a pane on the left: space
 -- previews one and enter copies a prompt that points an agent at it.
 --
 -- Options (all optional):
