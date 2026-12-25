@@ -6,6 +6,7 @@ pub mod env;
 pub mod error;
 mod fsutil;
 pub mod handoff;
+pub mod install;
 pub mod login_path;
 pub mod naming;
 pub mod opencode;
