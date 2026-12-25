@@ -9,6 +9,10 @@ mod render;
 mod state;
 
 pub(crate) use app::run;
-pub use config::{AgentDef, EMBEDDED_CONFIG, installed_binary, parse};
-pub use model::{Picker, Row};
-pub use state::{read_last, remember, state_file};
+pub(crate) use config::installed_binary;
+#[cfg(test)]
+pub(crate) use config::{AgentDef, EMBEDDED_CONFIG, parse};
+pub(crate) use model::{Picker, Row};
+#[cfg(test)]
+pub(crate) use state::state_file;
+pub(crate) use state::{read_last, remember};
