@@ -2,9 +2,8 @@
 
 use super::Picker;
 use super::layout::{Banner, plan_layout, plan_window};
-use super::menu::Menu;
 use super::model::{Agent, Row};
-use crate::text::{display_width, fit_width, scrub_control_chars};
+use crate::text::scrub_control_chars;
 use crate::tui::boxdraw::{box_rule, box_rule_keep_start};
 use crate::tui::style::Style;
 
@@ -24,8 +23,6 @@ pub struct Screen<'a> {
     pub message: &'a str,
     /// Where the list was scrolled to by the previous frame.
     pub first_visible: usize,
-    /// The install menu, drawn in place of the details and the key hints.
-    pub menu: Option<&'a Menu>,
 }
 
 /// A drawn frame, starting with the clear-screen sequence, and the scroll position it chose.
@@ -39,6 +36,7 @@ const LAUNCH_LABEL: &str = "Launch in ";
 /// Width of the " ● 1   " that comes before the name on every agent row.
 const ROW_PREFIX_WIDTH: i64 = 7;
 const LAST_USED_TAG: &str = "   (Last used)";
+const NOT_INSTALLED_TAG: &str = " (Not Installed)";
 const LOGO: [&str; 3] = ["  ▄█  ▄█  ▄█", "▄█▀ ▄█▀ ▄█▀", "▀   ▀   ▀"];
 
 /// The directory with `$HOME` as `~`, trimmed from the left to fit. Like the shell,
@@ -91,6 +89,13 @@ fn agent_row(screen: &Screen, agent: &Agent, index: usize, inner: usize) -> Stri
         tag = "";
         pad = (inner as i64 - ROW_PREFIX_WIDTH - name_len).max(0);
     }
+    // The label is only drawn when it fits in what is left of the row, so the box edge stays
+    // where it was; a row too narrow for it looks the way it did before the label existed.
+    let mut label = "";
+    if agent.binary.is_none() && pad >= NOT_INSTALLED_TAG.chars().count() as i64 {
+        label = NOT_INSTALLED_TAG;
+        pad -= NOT_INSTALLED_TAG.chars().count() as i64;
+    }
     let pad = " ".repeat(pad as usize);
     if picker.selected == Some(index) {
         // The bar keeps the colors, so the text on it is black and not bold.
@@ -101,53 +106,16 @@ fn agent_row(screen: &Screen, agent: &Agent, index: usize, inner: usize) -> Stri
         };
         let bar = screen.style.selected;
         format!(
-            "{edge}{bar} {glyph_color}{glyph}{text} {shortcut:<3} {name}{tag}{pad}{reset}{edge}\n"
+            "{edge}{bar} {glyph_color}{glyph}{text} {shortcut:<3} {name}{label}{tag}{pad}{reset}{edge}\n"
         )
     } else {
         format!(
-            "{edge} {glyph_color}{glyph}{reset} {shortcut:<3} {name_color}{name}{reset}{dim}{tag}{pad}{reset}{edge}\n"
+            "{edge} {glyph_color}{glyph}{reset} {shortcut:<3} {name_color}{name}{reset}{dim}{label}{tag}{pad}{reset}{edge}\n"
         )
     }
 }
 
-/// The width of the method column in the install menu.
-const MENU_LABEL_WIDTH: usize = 13;
-
-/// The install menu: a title, a row for each way to install, and its key hints. Text from
-/// agents.conf is scrubbed of control characters and cut to the terminal's width.
-fn menu_lines(screen: &Screen, menu: &Menu) -> String {
-    let Style {
-        bold,
-        dim,
-        reset,
-        selected,
-        ..
-    } = *screen.style;
-    let room = screen.columns.saturating_sub(4);
-    let mut out = format!(
-        " {bold}Install {} with{reset}\n",
-        scrub_control_chars(&menu.agent)
-    );
-    for (i, row) in menu.rows.iter().enumerate() {
-        let label = format!("{:<MENU_LABEL_WIDTH$}", row.label());
-        let text = fit_width(
-            &scrub_control_chars(&format!("{label}{}", row.command)),
-            room,
-        );
-        if i == menu.choice {
-            let pad = " ".repeat(room.saturating_sub(display_width(&text)));
-            out += &format!(" {selected} {text}{pad} {reset}\n");
-        } else {
-            out += &format!("  {dim}{text}{reset}\n");
-        }
-    }
-    let sep = format!("{dim}  {reset}");
-    let hints = [("j/k", "move"), ("enter", "install"), ("esc", "cancel")]
-        .map(|(k, t)| screen.style.key_hint(k, t));
-    out + &format!(" {}\n", hints.join(&sep))
-}
-
-/// The selected agent: its description, where to install it, and the key hints.
+/// The selected agent: its description, a blank line, and the key hints.
 fn detail_lines(screen: &Screen) -> String {
     let Style { dim, reset, .. } = *screen.style;
     let picker = screen.picker;
@@ -159,15 +127,7 @@ fn detail_lines(screen: &Screen) -> String {
         description = format!("{}…", description.chars().take(keep).collect::<String>());
     }
     out += &format!(" {description}\n");
-    match selected {
-        Some(agent) if agent.binary.is_none() => {
-            out += &format!(
-                " {dim}Install: {}{reset}\n",
-                scrub_control_chars(&agent.def.url)
-            );
-        }
-        _ => out += "\n",
-    }
+    out += "\n";
     let sep = format!("{dim}  {reset}");
     let hints: &[(&str, &str)] = if picker.filtering {
         &[
@@ -180,7 +140,7 @@ fn detail_lines(screen: &Screen) -> String {
     } else {
         &[
             ("j/k", "move"),
-            ("enter", "launch or install"),
+            ("enter", "launch"),
             ("1-9", "launch"),
             ("ctrl+e", "args"),
             ("/", "filter"),
@@ -207,12 +167,7 @@ pub fn render(screen: &Screen) -> Frame {
         reset,
         ..
     } = *style;
-    let layout = plan_layout(
-        screen.rows,
-        screen.columns,
-        picker.view.len(),
-        screen.menu.map_or(0, |m| m.rows.len().saturating_sub(1)),
-    );
+    let layout = plan_layout(screen.rows, screen.columns, picker.view.len());
     let window = plan_window(
         &picker.view,
         picker.selected,
@@ -312,11 +267,7 @@ pub fn render(screen: &Screen) -> Frame {
     out += &box_rule(style, inner, '╰', '╯', "", &down_note);
     out += "\n";
 
-    if let Some(menu) = screen.menu {
-        out += &menu_lines(screen, menu);
-    } else {
-        out += &detail_lines(screen);
-    }
+    out += &detail_lines(screen);
     if !screen.message.is_empty() {
         // The message can carry text from agents.conf.
         out += &format!(
@@ -333,7 +284,6 @@ pub fn render(screen: &Screen) -> Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::install::{Method, Way};
     use crate::picker::parse;
 
     // The expected frames were captured from the shell's `draw` (bin/agent-picker, with
@@ -372,39 +322,6 @@ mod tests {
             truecolor: true,
             message,
             first_visible: 0,
-            menu: None,
-        })
-    }
-
-    fn menu() -> Menu {
-        let methods = vec![
-            Method {
-                way: Way::Brew,
-                command: "brew install --cask claude-code".to_string(),
-            },
-            Method {
-                way: Way::Curl,
-                command: "curl -fsSL https://claude.ai/install.sh | bash".to_string(),
-            },
-        ];
-        Menu::new("Delta Tool", methods, "https://d.example")
-    }
-
-    fn menu_frame(menu: &Menu, style: &Style, rows: usize, columns: usize) -> Frame {
-        let mut picker = picker();
-        picker.toggle_missing();
-        picker.selected = Some(3);
-        render(&Screen {
-            picker: &picker,
-            style,
-            rows,
-            columns,
-            cwd: CWD,
-            home: Some("/Users/me"),
-            truecolor: true,
-            message: "",
-            first_visible: 0,
-            menu: Some(menu),
         })
     }
 
@@ -428,7 +345,7 @@ mod tests {
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────────────────────────────────────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long description that will need to be cut when the terminal is narrow e…",
         "",
-        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
+        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
     ];
 
     const DEFAULT_40X12: &[&str] = &[
@@ -441,7 +358,7 @@ mod tests {
         "\x1b[2m╰\x1b[0m\x1b[2m───────────────────────────\x1b[0m\x1b[2m \x1b[0m\x1b[2m▼ 1 more\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long description that will need…",
         "",
-        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
+        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
     ];
 
     const DEFAULT_20X8: &[&str] = &[
@@ -454,7 +371,7 @@ mod tests {
         "\x1b[2m╰\x1b[0m\x1b[2m───────\x1b[0m\x1b[2m \x1b[0m\x1b[2m▼ 1 more\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long descri…",
         "",
-        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
+        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
     ];
 
     const DEFAULT_14X18: &[&str] = &[
@@ -471,7 +388,7 @@ mod tests {
         "\x1b[2m╰\x1b[0m\x1b[2m────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long …",
         "",
-        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
+        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
     ];
 
     const FILTERING_MISSING_AGENT: &[&str] = &[
@@ -481,10 +398,10 @@ mod tests {
         "\x1b[2mLaunch in ~/work/project\x1b[0m",
         "\x1b[34m/\x1b[0md\x1b[7m \x1b[0m",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (1)\x1b[0m\x1b[2m \x1b[0m\x1b[2m──────────────────────────────────────\x1b[0m\x1b[2m╮\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Delta Tool                                         \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Delta Tool (Not Installed)                         \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────────────────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " Not installed one",
-        " \x1b[2mInstall: https://d.example\x1b[0m",
+        "",
         " \x1b[34mtype\x1b[0m\x1b[2m filter\x1b[0m\x1b[2m  \x1b[0m\x1b[34m↑↓\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34mesc\x1b[0m\x1b[2m clear\x1b[0m",
     ];
 
@@ -507,12 +424,12 @@ mod tests {
         "\x1b[2mLaunch in ~/work/project\x1b[0m",
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (2)\x1b[0m\x1b[2m \x1b[0m\x1b[2m───────\x1b[0m\x1b[2m \x1b[0m\x1b[2m▲ 3 more\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m╮\x1b[0m",
-        "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta Tool\x1b[0m\x1b[2m                     \x1b[0m\x1b[2m│\x1b[0m",
-        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Epsilon                        \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m \x1b[2m○\x1b[0m ·   \x1b[2mDelta Tool\x1b[0m\x1b[2m (Not Installed)     \x1b[0m\x1b[2m│\x1b[0m",
+        "\x1b[2m│\x1b[0m\x1b[44m\x1b[30m \x1b[2m○\x1b[22m\x1b[30m ·   Epsilon (Not Installed)        \x1b[0m\x1b[2m│\x1b[0m",
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " Another missing",
-        " \x1b[2mInstall: https://e.example\x1b[0m",
-        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
+        "",
+        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
     ];
 
     const MESSAGE_AND_LONG_DIR: &[&str] = &[
@@ -529,7 +446,7 @@ mod tests {
         "\x1b[2m╰\x1b[0m\x1b[2m──────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long descriptio…",
         "",
-        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
+        " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m\x1b[34mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m\x1b[34m/\x1b[0m\x1b[2m filter\x1b[0m",
         "",
         " \x1b[33mDelta Tool is not installed.\x1b[0m",
     ];
@@ -548,7 +465,7 @@ mod tests {
         "\x1b[2m╰\x1b[0m\x1b[2m────────────────────────────\x1b[0m\x1b[2m╯\x1b[0m",
         " A very long description that…",
         "",
-        " j/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0menter\x1b[0m\x1b[2m launch or install\x1b[0m\x1b[2m  \x1b[0m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m/\x1b[0m\x1b[2m filter\x1b[0m",
+        " j/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0menter\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0m1-9\x1b[0m\x1b[2m launch\x1b[0m\x1b[2m  \x1b[0mctrl+e\x1b[0m\x1b[2m args\x1b[0m\x1b[2m  \x1b[0m/\x1b[0m\x1b[2m filter\x1b[0m",
     ];
 
     #[test]
@@ -646,121 +563,72 @@ mod tests {
             truecolor: false,
             message: "",
             first_visible: 0,
-            menu: None,
         };
         let text = render(&screen).text;
         assert!(text.contains(" \x1b[38;5;173m  ▄█  ▄█  ▄█\x1b[0m\n"));
         assert!(text.contains("Launch in /Users/me/work/project"));
     }
 
-    /// The menu's lines, from its title on.
-    fn menu_part(frame: &Frame) -> Vec<&str> {
-        let lines: Vec<&str> = frame.text.lines().collect();
-        let at = lines
-            .iter()
-            .position(|l| l.contains("Install ") && l.ends_with(" with\x1b[0m"))
-            .unwrap();
-        lines[at..].to_vec()
-    }
-
-    #[test]
-    fn the_menu_replaces_the_details() {
-        let frame = menu_frame(&menu(), &Style::new(true), 24, 80);
-        assert_eq!(
-            menu_part(&frame),
-            [
-                " \x1b[1mInstall Delta Tool with\x1b[0m",
-                " \x1b[44m\x1b[30m Homebrew     brew install --cask claude-code                                 \x1b[0m",
-                "  \x1b[2mcurl         curl -fsSL https://claude.ai/install.sh | bash\x1b[0m",
-                "  \x1b[2mInstall page https://d.example\x1b[0m",
-                " \x1b[34mj/k\x1b[0m\x1b[2m move\x1b[0m\x1b[2m  \x1b[0m\x1b[34menter\x1b[0m\x1b[2m install\x1b[0m\x1b[2m  \x1b[0m\x1b[34mesc\x1b[0m\x1b[2m cancel\x1b[0m",
-            ]
-        );
-        assert!(!frame.text.contains("A very long") && !frame.text.contains("launch or install"));
-    }
-
-    #[test]
-    fn the_highlight_follows_the_choice_and_inverts_without_color() {
-        let mut menu = menu();
-        menu.choice = 2;
-        let text = menu_frame(&menu, &Style::new(false), 24, 60).text;
-        assert!(text.contains("\n  \x1b[2mHomebrew     brew install --cask claude-code\x1b[0m\n"));
-        let bar = format!(
-            "\n \x1b[7m {:<56} \x1b[0m\n",
-            "Install page https://d.example"
-        );
-        assert!(text.contains(&bar));
-    }
-
-    #[test]
-    fn long_rows_are_cut_to_the_width() {
-        let frame = menu_frame(&menu(), &Style::new(true), 24, 30);
-        let part = menu_part(&frame);
-        assert_eq!(
-            part[1],
-            " \x1b[44m\x1b[30m Homebrew     brew install… \x1b[0m"
-        );
-        assert_eq!(part[2], "  \x1b[2mcurl         curl -fsSL h…\x1b[0m");
-    }
-
-    #[test]
-    fn the_menu_takes_rows_from_the_list() {
-        let list_rows = |menu: Option<&Menu>| {
-            let mut picker = picker();
-            picker.toggle_missing();
-            let screen = Screen {
-                picker: &picker,
-                style: &Style::new(true),
-                rows: 20,
-                columns: 80,
-                cwd: CWD,
-                home: None,
-                truecolor: true,
-                message: "",
-                first_visible: 0,
-                menu,
-            };
-            render(&screen)
-                .text
-                .lines()
-                .filter(|l| l.contains('│'))
-                .count()
-        };
-        // The menu is two lines taller than the details it replaces.
-        assert_eq!(list_rows(None), 5);
-        assert_eq!(list_rows(Some(&menu())), 3);
-    }
-
     #[test]
     fn hostile_text_cannot_inject_escapes() {
-        let hostile = Menu::new(
-            "A\x1b[2Jb",
-            vec![Method {
-                way: Way::Curl,
-                command: "x\x1b]0;t\x07y".to_string(),
-            }],
-            "https://u\x1b[31m.example",
-        );
-        let drawn = menu_frame(&hostile, &Style::new(true), 24, 80);
-        let part = menu_part(&drawn).join("\n");
-        assert!(part.contains("Install A [2Jb with"));
-        assert!(part.contains("curl         x ]0;t y"));
-        assert!(part.contains("https://u [31m.example"));
-        // Only the picker's own escapes (they all start with ESC [) remain.
-        assert_eq!(part.matches('\x1b').count(), part.matches("\x1b[").count());
-        assert!(!part.contains('\x07'));
         let shown = frame(
             &picker(),
             &Style::new(true),
             24,
             80,
             CWD,
-            "Install: https://u\x1b[2J",
+            "Not installed: https://u\x1b[2J",
         );
         assert!(
             shown
                 .text
-                .contains(" \x1b[33mInstall: https://u [2J\x1b[0m")
+                .contains(" \x1b[33mNot installed: https://u [2J\x1b[0m")
         );
+    }
+
+    /// The row of `name` in the frame, up to the end of its line.
+    fn row_of<'a>(text: &'a str, name: &str) -> &'a str {
+        text.lines().find(|l| l.contains(name)).unwrap()
+    }
+
+    #[test]
+    fn a_missing_agent_is_labelled_and_the_box_edge_stays_put() {
+        let mut picker = picker();
+        picker.toggle_missing();
+        let style = Style::new(true);
+        let plain = |text: &str| {
+            let mut out = String::new();
+            let mut chars = text.chars();
+            while let Some(c) = chars.next() {
+                if c == '\x1b' {
+                    chars.by_ref().find(|c| c.is_ascii_alphabetic());
+                } else {
+                    out.push(c);
+                }
+            }
+            out
+        };
+        // Every row has the width of the box, with or without room for the label.
+        for columns in [80, 40, 35, 34, 30, 20] {
+            let text = frame(&picker, &style, 40, columns, CWD, "").text;
+            let inner = columns.saturating_sub(2).max(10);
+            for name in ["Delta Tool", "Epsilon", "Alpha Agent"] {
+                let row = plain(row_of(&text, name));
+                assert_eq!(row.chars().count(), inner + 2, "{columns}: {row:?}");
+            }
+        }
+        // Where even the names overflow the box (as in the shell) there is no label.
+        for columns in [14, 4] {
+            let text = frame(&picker, &style, 40, columns, CWD, "").text;
+            assert!(!text.contains("Not Installed"), "{columns}");
+        }
+        let wide = frame(&picker, &style, 40, 80, CWD, "").text;
+        assert!(plain(row_of(&wide, "Delta Tool")).contains("Delta Tool (Not Installed) "));
+        assert!(!row_of(&wide, "Alpha Agent").contains("Not Installed"));
+        // Delta Tool (10) + the label (16) + the prefix (7) = 33 is the narrowest box with it.
+        let fits = frame(&picker, &style, 40, 35, CWD, "").text;
+        assert!(row_of(&fits, "Delta Tool").contains("(Not Installed)"));
+        let cut = frame(&picker, &style, 40, 34, CWD, "").text;
+        assert!(!row_of(&cut, "Delta Tool").contains("Not Installed"));
     }
 }

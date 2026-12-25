@@ -4,7 +4,6 @@
 mod app;
 mod config;
 mod layout;
-mod menu;
 mod model;
 mod render;
 mod state;
