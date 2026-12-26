@@ -51,9 +51,15 @@ which the Homebrew, tarball and clone routes provide.
 assets exist.
 
 ```sh
-brew tap ryanjayleyva/tap
-brew install agent-deck
+brew install ryanjayleyva/tap/agent-deck
 ```
+
+Use the full name. Homebrew only runs code from a third-party tap that you
+trust, and installing by the full name trusts just this formula. If you already
+ran `brew tap ryanjayleyva/tap`, run
+`brew trust --formula ryanjayleyva/tap/agent-deck` first. A formula is Ruby code
+that runs as you, so read `Formula/agent-deck.rb` in the tap if you want to
+check it.
 
 The binary goes into Homebrew's `bin` folder and the Lua modules into
 `$(brew --prefix)/share/agent-deck`.
