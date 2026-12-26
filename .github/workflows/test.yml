@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
   # A new advisory can appear while the lockfile sits unchanged.
   schedule:
     - cron: "17 6 * * 1"
