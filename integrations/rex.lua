@@ -30,7 +30,8 @@
 --   bounds    popup size as { x, y, width, height } fractions.
 --             Default { 0.1, 0.1, 0.8, 0.8 }
 --   bin       path to the agent-deck binary. Default: agent-deck on PATH, else
---             ~/.cargo/bin/agent-deck (cargo install --path .), else
+--             Homebrew's bin folder, else ~/.cargo/bin/agent-deck, else
+--             agent-deck next to these files (a release tarball), else
 --             target/release/agent-deck in the repo root (cargo build --release)
 --   ratio     share of the window width that everything already open keeps when
 --             the picker or the session browser opens beside it, between 0 and 1.
