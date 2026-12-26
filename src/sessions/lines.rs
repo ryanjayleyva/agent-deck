@@ -1,21 +1,34 @@
 //! Line-by-line reading and small text helpers shared by the session readers.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use serde_json::Value;
+
+/// The longest line that is read. A longer one comes back empty, so one huge line in a
+/// transcript cannot use up the memory.
+const MAX_LINE_BYTES: u64 = 1 << 20;
 
 /// Lines of a file, converted lossily. A file that can't be read has no lines.
 pub(crate) fn lines(path: &Path) -> impl Iterator<Item = String> {
     let mut reader = File::open(path).ok().map(BufReader::new);
     std::iter::from_fn(move || {
+        let reader = reader.as_mut()?;
         let mut buf = Vec::new();
-        match reader.as_mut()?.read_until(b'\n', &mut buf) {
+        match reader
+            .by_ref()
+            .take(MAX_LINE_BYTES + 1)
+            .read_until(b'\n', &mut buf)
+        {
             Ok(0) | Err(_) => None,
             Ok(_) => {
                 if buf.last() == Some(&b'\n') {
                     buf.pop();
+                } else if buf.len() as u64 > MAX_LINE_BYTES {
+                    // Too long: drop the rest of the line, keep its place in the file.
+                    reader.skip_until(b'\n').ok()?;
+                    return Some(String::new());
                 }
                 Some(String::from_utf8_lossy(&buf).into_owned())
             }
@@ -67,6 +80,23 @@ pub(crate) fn flat(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_over_the_limit_comes_back_empty_and_the_next_line_is_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("t.jsonl");
+        let mut data = b"first\n".to_vec();
+        data.extend(std::iter::repeat_n(b'x', MAX_LINE_BYTES as usize + 10));
+        data.extend(b"\nlast\n");
+        std::fs::write(&file, data).unwrap();
+        let got: Vec<String> = lines(&file).collect();
+        assert_eq!(got, ["first", "", "last"]);
+        // A line of exactly the limit is kept.
+        let mut data = vec![b'y'; MAX_LINE_BYTES as usize];
+        data.push(b'\n');
+        std::fs::write(&file, data).unwrap();
+        assert_eq!(lines(&file).next().unwrap().len(), MAX_LINE_BYTES as usize);
+    }
 
     #[test]
     fn has_pair_accepts_one_optional_space() {
