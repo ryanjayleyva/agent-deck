@@ -4,8 +4,7 @@
 --   require("agent-deck.integrations.rex").setup()
 --   require("agent-deck.integrations.rex").setup({ popup_key = "ctrl+a>shift+3", pane_key = "ctrl+a>shift+2" })
 --
--- after `ln -s /path/to/agent-deck ~/.config/rex/agent-deck`. The older
--- `require("rex-agent-launcher").setup()` keeps working through init.lua.
+-- after `ln -s /path/to/agent-deck ~/.config/rex/agent-deck`.
 --
 -- Needs the agent-deck binary (see docs/integration/rex.md). The sessions_key chord opens
 -- a browser of your Claude Code, OpenCode or Pi sessions in a pane on the left: space
