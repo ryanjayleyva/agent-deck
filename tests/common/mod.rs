@@ -48,3 +48,16 @@ pub fn open_pty(size: PtySize) -> PtyPair {
     }
     panic!("could not open a pty after 20 tries: {last:?}");
 }
+
+/// The shell's error prefixes (`handoff: ` at the start of a line, `opencode-export: `) as
+/// agent-deck says them. A decided difference: the shell's script names mean nothing now.
+#[allow(dead_code)] // only the shell comparison tests use it
+pub fn shell_messages_as_ours(s: &str) -> String {
+    s.split_inclusive('\n')
+        .map(|line| match line.strip_prefix("handoff: ") {
+            Some(rest) => format!("agent-deck handoff: {rest}"),
+            None => line.to_string(),
+        })
+        .collect::<String>()
+        .replace("opencode-export: ", "agent-deck export: ")
+}

@@ -392,7 +392,7 @@ mod tests {
         assert!(!ok);
         assert_eq!(
             message,
-            "Could not build a prompt: handoff: the transcript path has control characters in it"
+            "Could not build a prompt: agent-deck handoff: the transcript path has control characters in it"
         );
     }
 

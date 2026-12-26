@@ -71,7 +71,7 @@ fn usage<T>() -> Result<T> {
     Err(Error::Usage(HANDOFF_USAGE.to_string()))
 }
 
-/// Fail with a plain `handoff: ...` message.
+/// Fail with a plain `agent-deck handoff: ...` message.
 fn failed<T>(msg: String) -> Result<T> {
     Err(Error::Failed(msg))
 }
@@ -204,16 +204,16 @@ fn find_transcript(agent: AgentKind, arg: &str, env: &Env) -> Result<PathBuf> {
         return absolute(Path::new(arg));
     }
     let Some(projects) = projects_dir(agent, env) else {
-        return failed("handoff: HOME is not set".to_string());
+        return failed("agent-deck handoff: HOME is not set".to_string());
     };
     if !arg.is_empty() {
         if arg.contains('/') {
-            return failed(format!("handoff: not a session id: {arg}"));
+            return failed(format!("agent-deck handoff: not a session id: {arg}"));
         }
         return transcript_for_id(&projects, arg).map_or_else(
             || {
                 failed(format!(
-                    "handoff: no {} session with id {arg}",
+                    "agent-deck handoff: no {} session with id {arg}",
                     agent.name()
                 ))
             },
@@ -229,7 +229,7 @@ fn find_transcript(agent: AgentKind, arg: &str, env: &Env) -> Result<PathBuf> {
         .map_or_else(
             || {
                 failed(format!(
-                    "handoff: no {} session found for {}",
+                    "agent-deck handoff: no {} session found for {}",
                     agent.name(),
                     cwd.display()
                 ))
@@ -268,7 +268,9 @@ pub(crate) fn handoff(args: &[String], env: &Env) -> Result<Handoff> {
     // Decided difference from the shell: the prompt is printed and copied, and control
     // characters in a file name could drive the terminal or hide text.
     if crate::text::scrub_control_chars(&prompt) != prompt {
-        return failed("handoff: the transcript path has control characters in it".to_string());
+        return failed(
+            "agent-deck handoff: the transcript path has control characters in it".to_string(),
+        );
     }
     Ok(Handoff { prompt })
 }
@@ -398,7 +400,7 @@ mod tests {
         let err = handoff(&[], &env).unwrap_err();
         assert_eq!(
             err.to_string(),
-            "handoff: no Claude Code session found for /x"
+            "agent-deck handoff: no Claude Code session found for /x"
         );
     }
 
@@ -409,7 +411,7 @@ mod tests {
         assert_eq!(projects_dir(AgentKind::Pi, &env), None);
         assert_eq!(
             handoff(&args(&["zz"]), &env).unwrap_err().to_string(),
-            "handoff: HOME is not set"
+            "agent-deck handoff: HOME is not set"
         );
         // A config folder needs no HOME.
         let env = Env::from_pairs([("CLAUDE_CONFIG_DIR", "/c")]);
@@ -427,7 +429,7 @@ mod tests {
         let err = handoff(&args(&[bad.to_str().unwrap()]), &Env::default()).unwrap_err();
         assert_eq!(
             err.to_string(),
-            "handoff: the transcript path has control characters in it"
+            "agent-deck handoff: the transcript path has control characters in it"
         );
     }
 
@@ -435,13 +437,16 @@ mod tests {
     fn id_errors_and_opencode() {
         let env = Env::from_pairs([("HOME", "/nonexistent")]);
         let e = |a: &[&str]| handoff(&args(a), &env).unwrap_err().to_string();
-        assert_eq!(e(&["a/b"]), "handoff: not a session id: a/b");
-        assert_eq!(e(&["zz"]), "handoff: no Claude Code session with id zz");
+        assert_eq!(e(&["a/b"]), "agent-deck handoff: not a session id: a/b");
+        assert_eq!(
+            e(&["zz"]),
+            "agent-deck handoff: no Claude Code session with id zz"
+        );
         assert_eq!(
             e(&["--agent", "pi", "zz"]),
-            "handoff: no Pi session with id zz"
+            "agent-deck handoff: no Pi session with id zz"
         );
-        assert!(e(&["--agent", "opencode", "zz"]).starts_with("opencode-export: "));
+        assert!(e(&["--agent", "opencode", "zz"]).starts_with("agent-deck export: "));
     }
 
     #[test]

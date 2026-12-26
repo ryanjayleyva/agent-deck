@@ -264,7 +264,8 @@ fn run(fx: &Fx, spec: &Spec, rust: bool) -> Out {
         if rust {
             s
         } else {
-            s.replace("/rex-agent-launcher/opencode", "/agent-deck/opencode")
+            common::shell_messages_as_ours(&s)
+                .replace("/rex-agent-launcher/opencode", "/agent-deck/opencode")
         }
     };
     let mut files = vec![];
@@ -357,7 +358,7 @@ fn missing_database() {
         &fx,
         &spec(&["ses_new"]),
         1,
-        "opencode-export: no OpenCode database at <T>/nope/missing.db",
+        "agent-deck export: no OpenCode database at <T>/nope/missing.db",
     );
     both(
         &fx,
@@ -382,7 +383,7 @@ fn missing_sqlite3() {
         &fx,
         &spec(&["ses_new"]),
         1,
-        "opencode-export: sqlite3 is not installed",
+        "agent-deck export: sqlite3 is not installed",
     );
     both(
         &fx,
@@ -419,7 +420,7 @@ fn invalid_id_characters() {
         "%",
         "ses_new ",
     ] {
-        let o = both(&fx, &exp(&[id]), 1, "opencode-export: not a session id: ");
+        let o = both(&fx, &exp(&[id]), 1, "agent-deck export: not a session id: ");
         assert!(o.files.is_empty(), "no file for {id:?}");
         assert_eq!(o.dir_mode, None, "no folder for {id:?}");
     }
@@ -433,7 +434,7 @@ fn empty_id_argument() {
     let sh = run(&fx, &exp(&[""]), false);
     let rs = run(&fx, &exp(&[""]), true);
     assert_eq!((sh.code, rs.code), (1, 1));
-    assert_eq!(rs.stderr, "opencode-export: not a session id: \n");
+    assert_eq!(rs.stderr, "agent-deck export: not a session id: \n");
     assert!(rs.files.is_empty());
 }
 
@@ -444,7 +445,7 @@ fn unknown_id() {
         &fx,
         &exp(&["ses_missing"]),
         1,
-        "opencode-export: no OpenCode session with id ses_missing",
+        "agent-deck export: no OpenCode session with id ses_missing",
     );
     assert_eq!(o.dir_mode, None, "nothing is created for a missing session");
     // Ids are case sensitive.
@@ -525,7 +526,7 @@ fn directory_with_only_a_subagent_or_nothing() {
         &fx,
         &exp(&["--directory", "/work/only-sub"]),
         1,
-        "opencode-export: no OpenCode session found for /work/only-sub",
+        "agent-deck export: no OpenCode session found for /work/only-sub",
     );
     both(
         &fx,

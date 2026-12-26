@@ -64,9 +64,9 @@ struct MessageLine<'a> {
     text: &'a Value,
 }
 
-/// Fail with `opencode-export: <msg>`.
+/// Fail with `agent-deck export: <msg>`.
 fn fail<T>(msg: &str) -> Result<T> {
-    Err(Error::Failed(format!("opencode-export: {msg}")))
+    Err(Error::Failed(format!("agent-deck export: {msg}")))
 }
 
 /// `$<xdg>` when set, else `$HOME/<under_home>`; `None` with neither, so that a missing
@@ -174,7 +174,7 @@ pub(crate) fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
         QUERY_TIMEOUT,
         QUERY_OUTPUT_CAP,
     )
-    .map_err(|e| Error::Failed(format!("opencode-export: {e}")))?;
+    .map_err(|e| Error::Failed(format!("agent-deck export: {e}")))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let reason = stderr.trim_end();
@@ -442,7 +442,7 @@ mod tests {
         std::fs::set_permissions(&sqlite, std::fs::Permissions::from_mode(0o755)).unwrap();
         let env = Env::from_pairs([("PATH", tmp.path().as_os_str())]);
         let err = query(&env, "select 1").unwrap_err().to_string();
-        assert_eq!(err, "opencode-export: HOME is not set");
+        assert_eq!(err, "agent-deck export: HOME is not set");
     }
 
     #[test]
@@ -478,7 +478,7 @@ mod tests {
     fn missing_home_is_reported() {
         let env = Env::from_pairs([("PATH", "/usr/bin:/bin")]);
         let err = check_ready(&env).unwrap_err().to_string();
-        assert_eq!(err, "opencode-export: HOME is not set");
+        assert_eq!(err, "agent-deck export: HOME is not set");
     }
 
     #[test]
@@ -496,6 +496,6 @@ mod tests {
     fn missing_sqlite3_and_database_are_reported_in_order() {
         let env = Env::from_pairs([("PATH", "/nonexistent")]);
         let e = export_session(&env, "x").unwrap_err().to_string();
-        assert_eq!(e, "opencode-export: sqlite3 is not installed");
+        assert_eq!(e, "agent-deck export: sqlite3 is not installed");
     }
 }
