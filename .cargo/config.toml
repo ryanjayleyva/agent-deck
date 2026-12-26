@@ -1,0 +1,5 @@
+# The unit tests start many shells and scripts at once. With one thread per core, a busy
+# machine stalls process spawning for seconds and the timing tests fail now and then. Fewer
+# threads keep them steady; the suite is dominated by sleeps, so it costs little.
+[env]
+RUST_TEST_THREADS = "4"
