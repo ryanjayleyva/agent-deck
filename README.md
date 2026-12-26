@@ -46,9 +46,9 @@ cargo install --path .   # ~/.cargo/bin/agent-deck
 
 The terminal modules look for the binary like this. If the `bin` option is set,
 that file is used and nothing else is tried. Otherwise the order is `agent-deck`
-on your `PATH`, `~/.cargo/bin/agent-deck` (or `$CARGO_HOME/bin`), then
-`target/release/agent-deck` in the repository. If none exists, the pane prints
-the install commands and waits for Enter.
+on your `PATH`, Homebrew's `bin` folder (`/opt/homebrew/bin`, or `$HOMEBREW_PREFIX/bin`),
+`~/.cargo/bin/agent-deck` (or `$CARGO_HOME/bin`), `agent-deck` next to the Lua files
+(a release tarball), then `target/release/agent-deck` in the repository. If none exists, the pane prints how to install it and waits for Enter.
 
 ### Rex
 
@@ -169,9 +169,9 @@ The file that ships with agent-deck is [agents.conf](agents.conf). When you run
 `$XDG_CONFIG_HOME/agent-deck/agents.conf`) if that file exists, and the built-in
 list otherwise. `agent-deck pick --config <path>` reads that file instead.
 
-The Rex and WezTerm modules always pass `--config` with the `agents.conf` in the
-repository, so they do not read `~/.config/agent-deck/agents.conf`. To use your
-own file there, set the `agents` option to its path.
+The Rex and WezTerm modules pass `--config` only when you set the `agents` option,
+so by default they read `~/.config/agent-deck/agents.conf` if it exists and the
+built-in list otherwise, the same as running `agent-deck pick` yourself.
 
 The agent you launched last is remembered in `~/.local/state/agent-deck/last`
 (or under `$XDG_STATE_HOME`).
