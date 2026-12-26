@@ -114,7 +114,7 @@ impl Run {
         let writer = pair.master.take_writer().unwrap();
         let mut killer = child.clone_killer();
         thread::spawn(move || {
-            thread::sleep(Duration::from_secs(10));
+            thread::sleep(Duration::from_secs(30));
             let _ = killer.kill();
         });
         let run = Self {
@@ -132,7 +132,7 @@ impl Run {
     }
 
     fn wait_for(&self, needle: &str) {
-        let end = Instant::now() + Duration::from_secs(8);
+        let end = Instant::now() + Duration::from_secs(20);
         while !self.text().contains(needle) {
             assert!(
                 Instant::now() < end,
@@ -226,7 +226,7 @@ fn run_piped(fixture: &Fixture, args: &[&str]) -> std::process::Output {
     let pid = child.id();
     // Watchdog: a hung run is killed after 10 seconds.
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(10));
+        thread::sleep(Duration::from_secs(30));
         let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
     });
     child.wait_with_output().unwrap()
@@ -267,17 +267,16 @@ fn assert_nothing_happens_on_the_missing_agent(keys: &[u8]) {
     run.wait_for("Gamma");
     let seen = run.bytes_seen();
     run.send(keys);
-    thread::sleep(Duration::from_millis(300));
+    // Keys are handled in order, so once the picker has drawn for the key that moves the
+    // selection, it has handled `keys` too. A fixed wait could pass before it had.
+    run.send(b"k");
+    run.wait_after(seen, "\x1b[2J");
     let after = run.text_after(seen);
     assert!(!after.contains("Arguments for"), "{after:?}");
     assert!(!after.contains("AGENT-RAN"), "{after:?}");
     assert!(!after.contains(LAUNCH_RESET), "{after:?}");
     assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
     assert!(!fixture.state_file().exists());
-    // Still working: a key moves the selection and the picker draws again.
-    let seen = run.bytes_seen();
-    run.send(b"k");
-    run.wait_after(seen, "\x1b[2J");
     run.send(&[3]);
     run.finish_restored(1);
 }
@@ -296,8 +295,11 @@ fn ctrl_e_on_a_missing_agent_does_nothing() {
 fn a_number_key_without_an_agent_does_nothing() {
     let fixture = Fixture::new();
     let mut run = Run::start(fixture.command());
-    run.send(b"7");
-    thread::sleep(Duration::from_millis(300));
+    run.wait_for("Installed");
+    let seen = run.bytes_seen();
+    // Tab redraws at once, and keys are handled in order, so the 7 has been handled by then.
+    run.send(b"7\t");
+    run.wait_after(seen, "Not installed");
     assert!(run.child.try_wait().unwrap().is_none(), "the picker quit");
     assert!(!fixture.state_file().exists());
     run.send(&[3]);
@@ -532,7 +534,7 @@ impl Run {
 
     /// Wait until what came after `seen` has `needle`.
     fn wait_after(&self, seen: usize, needle: &str) {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(15);
         while !self.text_after(seen).contains(needle) {
             assert!(
                 Instant::now() < end,

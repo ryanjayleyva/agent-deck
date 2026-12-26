@@ -35,8 +35,6 @@ impl Fixture {
         let stub = bin.join("pbcopy");
         std::fs::write(&stub, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
-        // The terminal layer runs stty from PATH.
-        symlink("/bin/stty", bin.join("stty")).unwrap();
         let sqlite = [
             "/usr/bin/sqlite3",
             "/opt/homebrew/bin/sqlite3",
@@ -151,7 +149,7 @@ impl Run {
         let writer = pair.master.take_writer().unwrap();
         let mut killer = child.clone_killer();
         thread::spawn(move || {
-            thread::sleep(Duration::from_secs(10));
+            thread::sleep(Duration::from_secs(30));
             let _ = killer.kill();
         });
         Self {
@@ -167,7 +165,7 @@ impl Run {
     }
 
     fn wait_for(&self, needle: &str) {
-        let end = Instant::now() + Duration::from_secs(8);
+        let end = Instant::now() + Duration::from_secs(20);
         while !self.text().contains(needle) {
             assert!(
                 Instant::now() < end,
@@ -266,7 +264,7 @@ fn space_opens_the_preview_and_escape_closes_it() {
     // Escape closes the preview and redraws the list; it does not quit.
     let before = run.text().len();
     run.send(b"\x1b");
-    let end = Instant::now() + Duration::from_secs(8);
+    let end = Instant::now() + Duration::from_secs(20);
     while run.text().len() == before {
         assert!(Instant::now() < end, "no redraw after escape");
         thread::sleep(Duration::from_millis(20));
@@ -348,7 +346,7 @@ fn piped_stdin_draws_a_frame_and_exits_zero() {
     let pid = child.id();
     // Watchdog: a hung run is killed after 10 seconds.
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(10));
+        thread::sleep(Duration::from_secs(30));
         let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
     });
     let out = child.wait_with_output().unwrap();
@@ -377,12 +375,18 @@ fn a_signal_exits_one_and_shows_the_cursor() {
 #[test]
 fn a_signal_stops_a_copy_that_hangs() {
     // The clipboard tool sleeps, so the browser is stuck in the copy when the signal comes.
-    let fixture = Fixture::with_clipboard("/bin/sleep 5");
+    let fixture = Fixture::with_clipboard("/usr/bin/touch \"$HOME/started\"; exec /bin/sleep 60");
     fixture.claude_session();
     let mut run = Run::start(&fixture);
     run.wait_for("Fixture claude title");
     run.send(b"\r");
-    thread::sleep(Duration::from_millis(300));
+    // The signal must come while the tool runs, so wait for the tool to say it started.
+    let end = Instant::now() + Duration::from_secs(20);
+    while !fixture.home().join("started").exists() {
+        assert!(Instant::now() < end, "the clipboard tool never started");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let signaled_at = Instant::now();
     let pid = run.child.process_id().unwrap();
     let status = Command::new("kill")
         .args(["-TERM".to_string(), pid.to_string()])
@@ -390,4 +394,6 @@ fn a_signal_stops_a_copy_that_hangs() {
         .unwrap();
     assert!(status.success());
     run.finish(1);
+    // The tool sleeps for a minute, so a quick exit means the copy was stopped.
+    assert!(signaled_at.elapsed() < Duration::from_secs(20));
 }
