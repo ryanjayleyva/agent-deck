@@ -26,7 +26,8 @@
 --             picker or the session browser, or false to skip binding (do this
 --             if you already bind pane.close). Default "ctrl+a>x"
 --   agents    path to your own agents file (see agents.conf).
---             Default: agents.conf shipped with this repo
+--             Default: none, so agent-deck reads ~/.config/agent-deck/agents.conf,
+--             else its built-in list
 --   bounds    popup size as { x, y, width, height } fractions.
 --             Default { 0.1, 0.1, 0.8, 0.8 }
 --   bin       path to the agent-deck binary. Default: agent-deck on PATH, else
@@ -106,7 +107,7 @@ end
 function M.setup(opts)
 	opts = opts or {}
 	local dir = root()
-	local agents = opts.agents or (dir .. "/agents.conf")
+	local agents = opts.agents
 	local bin = opts.bin or ""
 	local bounds = opts.bounds or { 0.1, 0.1, 0.8, 0.8 }
 	local ratio = opts.ratio or 0.65
@@ -144,7 +145,10 @@ function M.setup(opts)
 
 	-- The picker block is the same in both views. Only where it opens differs.
 	local function picker_layout(ctx)
-		return script_layout(ctx, "pick", "--config", agents)
+		if agents then
+			return script_layout(ctx, "pick", "--config", agents)
+		end
+		return script_layout(ctx, "pick")
 	end
 
 	rex.action({
