@@ -61,8 +61,8 @@ When the agent you choose exits, its pane closes, because `exit_behavior` defaul
 
 ## What was checked
 
-- With the earlier layout of the module (`wezterm.lua` in the repo root), WezTerm 20240203-110809-5046fc22 loaded the config, `wezterm show-keys` listed the leader and the bindings, and the owner tried the chords by hand and they worked.
-- The module in `integrations/` is checked in CI against a stand-in for WezTerm in LuaJIT (`tests/lua/check_integrations.lua`): it adds the leader, the seven bindings and `top_level` splits, keeps an existing leader and existing keys, and skips a binding set to `false`. After the move to `integrations/`, the owner tried the chords by hand in WezTerm and they behaved the same, and `wezterm show-keys` (20240203-110809-5046fc22) lists the leader and all seven bindings. If your `~/.wezterm.lua` still has `require("agent-deck.wezterm")`, change it to `require("agent-deck.integrations.wezterm")`.
+- WezTerm 20240203-110809-5046fc22 loads a config that uses the module, `wezterm show-keys` lists the leader and all seven bindings, and the chords were tried by hand.
+- CI checks the module against a stand-in for WezTerm in LuaJIT (`tests/lua/check_integrations.lua`): it adds the leader, the seven bindings and `top_level` splits, keeps an existing leader and existing keys, skips a binding set to `false`, and refuses to load from an unknown folder.
 - The start-up script is shared with Rex and run by `tests/launcher_script.rs`.
 
 | Used | Page | Quoted from the page |
@@ -76,6 +76,7 @@ When the agent you choose exits, its pane closes, because `exit_behavior` defaul
 
 ## Troubleshooting
 
+- **`require("agent-deck.wezterm")` fails.** The module moved. Use `require("agent-deck.integrations.wezterm")`.
 - **`require("agent-deck.integrations.wezterm")` fails.** Check that `ls ~/.config/wezterm/agent-deck/integrations/wezterm.lua` works.
 - **The pane says the binary was not found.** Build or install it, or pass `bin`. Press Enter to close it.
 - **Agents show as "Not installed" but they are.** Check that `which <agent>` works in a fresh terminal. `agent-deck pick` reads the `PATH` your own shell sets up, including `~/.zshrc`.
