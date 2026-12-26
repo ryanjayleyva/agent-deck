@@ -22,12 +22,12 @@ fn main() -> ExitCode {
             if let Some(text) = &out.clipboard
                 && clipboard::copy(&env, text)
             {
-                eprintln!("(copied to the clipboard)");
+                let _ = writeln!(std::io::stderr(), "(copied to the clipboard)");
             }
             ExitCode::from(u8::try_from(out.exit_code).unwrap_or(1))
         }
         Err(err) => {
-            eprintln!("{err}");
+            let _ = writeln!(std::io::stderr(), "{err}");
             ExitCode::FAILURE
         }
     }
