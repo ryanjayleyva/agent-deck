@@ -23,7 +23,8 @@
 --
 -- Options (all optional), passed as the second argument:
 --   bin           path to the agent-deck binary. Default: agent-deck on PATH, else
---                 ~/.cargo/bin/agent-deck (cargo install --path .), else
+--                 Homebrew's bin folder, else ~/.cargo/bin/agent-deck, else
+--                 agent-deck next to these files (a release tarball), else
 --                 target/release/agent-deck in the repo root (cargo build --release)
 --   agents        path to your own agents file (see agents.conf).
 --                 Default: agents.conf in the repo folder (the one above integrations/)

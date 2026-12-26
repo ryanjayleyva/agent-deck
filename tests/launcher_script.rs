@@ -59,6 +59,7 @@ impl Setup {
             .env_clear()
             .env("PATH", path)
             .env("HOME", self.home())
+            .env("HOMEBREW_PREFIX", self.dir.path().join("brew"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -120,13 +121,17 @@ fn a_folder_given_as_the_binary_is_not_run() {
 }
 
 #[test]
-fn without_a_binary_it_looks_on_path_then_cargo_then_the_repo_build() {
+fn without_a_binary_it_looks_on_path_then_brew_then_cargo_then_beside_then_the_repo_build() {
     let s = Setup::new();
     let on_path = s.dir.path().join("onpath/agent-deck");
+    let brew = s.dir.path().join("brew/bin/agent-deck");
     let cargo = s.home().join(".cargo/bin/agent-deck");
+    let beside = s.repo().join("agent-deck");
     let release = s.repo().join("target/release/agent-deck");
     stub(&on_path, "path");
+    stub(&brew, "brew");
     stub(&cargo, "cargo");
+    stub(&beside, "beside");
     stub(&release, "release");
     let path = format!("{}:/usr/bin:/bin", on_path.parent().unwrap().display());
     assert_eq!(
@@ -136,9 +141,19 @@ fn without_a_binary_it_looks_on_path_then_cargo_then_the_repo_build() {
     std::fs::remove_file(&on_path).unwrap();
     assert_eq!(
         text(&s.run(s.command("", &path, &["pick"]))),
+        "RAN brew [pick]"
+    );
+    std::fs::remove_file(&brew).unwrap();
+    assert_eq!(
+        text(&s.run(s.command("", &path, &["pick"]))),
         "RAN cargo [pick]"
     );
     std::fs::remove_file(&cargo).unwrap();
+    assert_eq!(
+        text(&s.run(s.command("", &path, &["pick"]))),
+        "RAN beside [pick]"
+    );
+    std::fs::remove_file(&beside).unwrap();
     assert_eq!(
         text(&s.run(s.command("", &path, &["pick"]))),
         "RAN release [pick]"
@@ -167,14 +182,11 @@ fn when_nothing_is_found_it_says_how_to_install_and_exits_one() {
         "{shown}"
     );
     assert!(
-        shown.contains(&format!("cargo install --path \"{}\"", s.repo().display())),
+        shown.contains("brew install ryanjayleyva/tap/agent-deck"),
         "{shown}"
     );
     assert!(
-        shown.contains(&format!(
-            "cargo build --release (in \"{}\")",
-            s.repo().display()
-        )),
+        shown.contains("https://github.com/ryanjayleyva/agent-deck/releases"),
         "{shown}"
     );
     assert!(shown.contains("Press enter to close."), "{shown}");
