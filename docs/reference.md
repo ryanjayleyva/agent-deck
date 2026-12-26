@@ -7,16 +7,16 @@ Every key, command and guarantee. For setup, start with the
 
 While browsing:
 
-| Key | Action |
-| --- | --- |
-| `j` / `k` or the arrow keys | Move the selection |
-| `enter` | Launch the selected agent |
-| `1` to `9` | Launch the Nth installed agent (the first nine) |
-| `ctrl+e` | Ask for arguments, then launch |
-| `/` | Start filtering |
-| any other letter | Start filtering with that letter (`j` and `k` move) |
-| `?` or `tab` | Show or hide the "Not installed" list |
-| `ctrl+c` | Quit |
+| Key                         | Action                                              |
+| --------------------------- | --------------------------------------------------- |
+| `j` / `k` or the arrow keys | Move the selection                                  |
+| `enter`                     | Launch the selected agent                           |
+| `1` to `9`                  | Launch the Nth installed agent (the first nine)     |
+| `ctrl+e`                    | Ask for arguments, then launch                      |
+| `/`                         | Start filtering                                     |
+| any other letter            | Start filtering with that letter (`j` and `k` move) |
+| `?` or `tab`                | Show or hide the "Not installed" list               |
+| `ctrl+c`                    | Quit                                                |
 
 While filtering, text narrows the list to agents with a word that starts with
 what you typed. The up and down arrows (or `ctrl+p` and `ctrl+n`) move, `enter`
@@ -75,14 +75,14 @@ lists Claude Code, OpenCode and Pi sessions, grouped by agent and project, with
 the project of the current directory first. Each session shows its title, or its
 id if it has none.
 
-| Key | Action |
-| --- | --- |
-| `j` / `k` or the arrow keys | Move the selection |
-| `g` / `G` | Jump to the first or last session |
-| `space` | Show or hide a preview of the latest messages |
-| `enter` | Copy the handoff prompt |
-| `q` or `esc` | Quit (`esc` first closes the preview) |
-| `ctrl+c` | Quit |
+| Key                         | Action                                        |
+| --------------------------- | --------------------------------------------- |
+| `j` / `k` or the arrow keys | Move the selection                            |
+| `g` / `G`                   | Jump to the first or last session             |
+| `space`                     | Show or hide a preview of the latest messages |
+| `enter`                     | Copy the handoff prompt                       |
+| `q` or `esc`                | Quit (`esc` first closes the preview)         |
+| `ctrl+c`                    | Quit                                          |
 
 The prompt is one line and has the same form for every agent (the path is put in
 double quotes if it contains spaces):

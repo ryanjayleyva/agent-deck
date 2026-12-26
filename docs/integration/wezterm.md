@@ -6,12 +6,12 @@ overview](README.md) for what Rex and WezTerm share. Needs WezTerm
 20230320-124340-559cb7b0 or newer (for `wezterm.config_builder`; the splits need
 20220624-141144-bd1b7c5d).
 
-| Keys | What it does |
-| --- | --- |
+| Keys              | What it does                                            |
+| ----------------- | ------------------------------------------------------- |
 | `CTRL-a` then `!` | session browser in a pane at the far left of the window |
-| `CTRL-a` then `@` | agent picker in a pane at the far right of the window |
-| `CTRL-a` then `#` | agent picker in a new tab (WezTerm has no popup) |
-| `CTRL-a` then `x` | close the current pane, no confirmation |
+| `CTRL-a` then `@` | agent picker in a pane at the far right of the window   |
+| `CTRL-a` then `#` | agent picker in a new tab (WezTerm has no popup)        |
+| `CTRL-a` then `x` | close the current pane, no confirmation                 |
 
 `!`, `@` and `#` are `shift+1`, `shift+2` and `shift+3` on a US keyboard. The
 panes open at the window's edge whichever pane has focus, so your editor stays

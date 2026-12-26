@@ -37,11 +37,11 @@ macOS only. The Homebrew and tarball builds are for Apple silicon (arm64). On an
 Intel Mac, build from source. Reading OpenCode sessions needs `sqlite3`, which
 macOS includes.
 
-| Route | Rex and WezTerm modules |
-| --- | --- |
-| Homebrew (arm64) | included |
-| Tarball from [GitHub Releases][releases] (arm64) | included |
-| Source (any Mac) | with a clone, not with `cargo install` |
+| Route                                            | Rex and WezTerm modules                |
+| ------------------------------------------------ | -------------------------------------- |
+| Homebrew (arm64)                                 | included                               |
+| Tarball from [GitHub Releases][releases] (arm64) | included                               |
+| Source (any Mac)                                 | with a clone, not with `cargo install` |
 
 [releases]: https://github.com/ryanjayleyva/agent-deck/releases
 
@@ -148,12 +148,12 @@ Reload with `CTRL-SHIFT-R`.
 Both use `ctrl+a` as the prefix. In WezTerm the chords are the characters `!`,
 `@` and `#`, which are `shift+1`, `shift+2` and `shift+3` on a US keyboard.
 
-| Chord | Action |
-| --- | --- |
-| prefix, `shift+1` | Session browser, pane at the far left |
-| prefix, `shift+2` | Picker, pane at the far right |
+| Chord             | Action                                            |
+| ----------------- | ------------------------------------------------- |
+| prefix, `shift+1` | Session browser, pane at the far left             |
+| prefix, `shift+2` | Picker, pane at the far right                     |
 | prefix, `shift+3` | Picker as a popup (Rex) or in a new tab (WezTerm) |
-| prefix, `x` | Close the focused pane |
+| prefix, `x`       | Close the focused pane                            |
 
 The prefix takes `ctrl+a` away from your shell or tmux. Change or disable it
 below. In WezTerm, `x` closes the pane without asking and ends any agent in it.
@@ -189,17 +189,17 @@ Pass options to `setup()` in Rex or as the second argument of
 `apply_to_config(config, { ... })` in WezTerm. Every key option takes `false`
 to skip the binding.
 
-| Option | Rex default | WezTerm default | Meaning |
-| --- | --- | --- | --- |
-| `sessions_key` | `ctrl+a>shift+1` | `"!"` | Session browser |
-| `pane_key` | `ctrl+a>shift+2` | `"@"` | Picker pane |
-| `popup_key` | `ctrl+a>shift+3` | `"#"` | Picker popup or tab |
-| `close_key` | `ctrl+a>x` | `"x"` | Close the pane |
-| `agents` | none | none | Your agents file |
-| `bin` | auto | auto | Path to the binary |
-| `ratio` | `0.65` | `0.65` | Window width kept by open panes |
-| `bounds` | `{0.1, 0.1, 0.8, 0.8}` | n/a | Popup size, as fractions |
-| `leader` | n/a | `CTRL-a` | Used if your config has none |
+| Option         | Rex default            | WezTerm default | Meaning                         |
+| -------------- | ---------------------- | --------------- | ------------------------------- |
+| `sessions_key` | `ctrl+a>shift+1`       | `"!"`           | Session browser                 |
+| `pane_key`     | `ctrl+a>shift+2`       | `"@"`           | Picker pane                     |
+| `popup_key`    | `ctrl+a>shift+3`       | `"#"`           | Picker popup or tab             |
+| `close_key`    | `ctrl+a>x`             | `"x"`           | Close the pane                  |
+| `agents`       | none                   | none            | Your agents file                |
+| `bin`          | auto                   | auto            | Path to the binary              |
+| `ratio`        | `0.65`                 | `0.65`          | Window width kept by open panes |
+| `bounds`       | `{0.1, 0.1, 0.8, 0.8}` | n/a             | Popup size, as fractions        |
+| `leader`       | n/a                    | `CTRL-a`        | Used if your config has none    |
 
 ```lua
 require("agent-deck.integrations.rex").setup({
@@ -227,38 +227,38 @@ from the Dock has a short `PATH`, so set `bin` if you installed somewhere else.
 
 **Picker** (`agent-deck pick`)
 
-| Key | Action |
-| --- | --- |
-| `enter` | Launch the selected agent |
-| `1` to `9` | Launch the Nth installed agent |
-| `ctrl+e` | Ask for arguments, then launch |
-| `j` / `k` or arrows | Move |
-| `/` or any other letter | Filter |
-| `?` or `tab` | Show or hide agents that are not installed |
-| `ctrl+c` | Quit |
+| Key                     | Action                                     |
+| ----------------------- | ------------------------------------------ |
+| `enter`                 | Launch the selected agent                  |
+| `1` to `9`              | Launch the Nth installed agent             |
+| `ctrl+e`                | Ask for arguments, then launch             |
+| `j` / `k` or arrows     | Move                                       |
+| `/` or any other letter | Filter                                     |
+| `?` or `tab`            | Show or hide agents that are not installed |
+| `ctrl+c`                | Quit                                       |
 
 **Session browser** (`agent-deck sessions`)
 
-| Key | Action |
-| --- | --- |
-| `j` / `k` or arrows | Move |
-| `g` / `G` | First or last session |
-| `space` | Preview the latest messages |
-| `enter` | Copy the handoff prompt |
-| `q` or `esc` | Quit |
+| Key                 | Action                      |
+| ------------------- | --------------------------- |
+| `j` / `k` or arrows | Move                        |
+| `g` / `G`           | First or last session       |
+| `space`             | Preview the latest messages |
+| `enter`             | Copy the handoff prompt     |
+| `q` or `esc`        | Quit                        |
 
 Every key, flag and exit code: [docs/reference.md](docs/reference.md).
 
 ## Commands
 
-| Command | Purpose |
-| --- | --- |
-| `agent-deck pick [--config <path>]` | Choose and start an agent |
-| `agent-deck sessions` | Browse sessions and copy a handoff prompt |
-| `agent-deck handoff [--agent <name>] [id or file]` | Print and copy a prompt |
-| `agent-deck export <id>` | OpenCode session to a transcript |
-| `agent-deck export --directory <dir>` | Latest OpenCode session in `<dir>` |
-| `agent-deck --help` / `--version` | Usage and version |
+| Command                                            | Purpose                                   |
+| -------------------------------------------------- | ----------------------------------------- |
+| `agent-deck pick [--config <path>]`                | Choose and start an agent                 |
+| `agent-deck sessions`                              | Browse sessions and copy a handoff prompt |
+| `agent-deck handoff [--agent <name>] [id or file]` | Print and copy a prompt                   |
+| `agent-deck export <id>`                           | OpenCode session to a transcript          |
+| `agent-deck export --directory <dir>`              | Latest OpenCode session in `<dir>`        |
+| `agent-deck --help` / `--version`                  | Usage and version                         |
 
 ## Troubleshooting
 

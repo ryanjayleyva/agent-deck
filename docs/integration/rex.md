@@ -5,12 +5,12 @@
 a terminal block, in the focused pane's directory, and binds them to keys. See
 [the overview](README.md) for what Rex and WezTerm share.
 
-| Keys | What it does |
-| --- | --- |
+| Keys             | What it does                                            |
+| ---------------- | ------------------------------------------------------- |
 | `ctrl+a>shift+1` | session browser in a pane at the far left of the window |
-| `ctrl+a>shift+2` | agent picker in a pane at the far right of the window |
-| `ctrl+a>shift+3` | agent picker as a popup |
-| `ctrl+a>x` | close the focused pane |
+| `ctrl+a>shift+2` | agent picker in a pane at the far right of the window   |
+| `ctrl+a>shift+3` | agent picker as a popup                                 |
+| `ctrl+a>x`       | close the focused pane                                  |
 
 The panes open at the window's edge whichever pane has focus, so your editor
 stays in the middle. With all three open, `ratio` applies to the whole window
