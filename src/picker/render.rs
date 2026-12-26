@@ -263,7 +263,7 @@ mod tests {
     use super::*;
     use crate::picker::parse;
 
-    // The expected frames were captured from the shell's `draw` (bin/agent-picker, with
+    // The expected frames were captured from the shell launcher's `draw` (`bin/agent-picker`, with
     // `stty` faked for the size) for the same agents.conf, PATH, filter and size.
     const CONF: &str = "Alpha Agent|alpha|https://a.example|First agent description\n\
         Beta|beta,beta2|https://b.example|A very long description that will need to be cut when the terminal is narrow enough to cut it\n\
