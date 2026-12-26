@@ -13,7 +13,7 @@
 
 ## Set up
 
-1. Build the binary: `cargo install --path .` (puts it in `~/.cargo/bin`) or `cargo build --release` (the module also looks in `target/release` in this repo).
+1. Install the binary: Homebrew, a release tarball, or a build from a clone with `cargo install --path .` (puts it in `~/.cargo/bin`) or `cargo build --release` (the module also looks in `target/release` in this repo).
 2. Make the repo visible to WezTerm's `require`, which looks in `~/.config/wezterm`:
 
    ```sh
@@ -43,7 +43,7 @@ All optional, passed as the second argument, for example `apply_to_config(config
 | `pane_key` | `"@"` | key for the picker on the right, or `false` |
 | `popup_key` | `"#"` | key for the picker in a new tab, or `false` |
 | `close_key` | `"x"` | key that closes the pane, or `false` if you bind it yourself |
-| `agents` | `agents.conf` in this repo | your own agents file, passed as `agent-deck pick --config` |
+| `agents` | none (the binary reads `~/.config/agent-deck/agents.conf`, else its built-in list) | your own agents file, passed as `agent-deck pick --config` |
 | `bin` | see the overview | path to the agent-deck binary |
 | `ratio` | `0.65` | share of the window width everything already open keeps, between 0 and 1 |
 | `leader` | `{ key = "a", mods = "CTRL", timeout_milliseconds = 1000 }` | used only when your config has no leader yet |
