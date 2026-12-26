@@ -13,8 +13,7 @@
 --
 -- Options (all optional):
 --   popup_key chord that opens the picker in a popup, or false to skip binding.
---             Default "ctrl+a>shift+3". The old name, key, works until
---             February 2027 and is removed in March 2027.
+--             Default "ctrl+a>shift+3"
 --   pane_key  chord that opens the picker in a pane at the far right of the
 --             window, whichever pane has focus, or false to skip binding.
 --             Default "ctrl+a>shift+2"
@@ -106,15 +105,15 @@ end
 
 function M.setup(opts)
 	opts = opts or {}
+	if opts.key ~= nil then
+		error("agent-deck: the key option was renamed popup_key", 0)
+	end
 	local dir = root()
 	local agents = opts.agents
 	local bin = opts.bin or ""
 	local bounds = opts.bounds or { 0.1, 0.1, 0.8, 0.8 }
 	local ratio = opts.ratio or 0.65
 	local popup_key = opts.popup_key
-	if popup_key == nil then
-		popup_key = opts.key -- deprecated, remove in March 2027
-	end
 	if popup_key == nil then
 		popup_key = "ctrl+a>shift+3"
 	end
