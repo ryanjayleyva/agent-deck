@@ -46,7 +46,10 @@ pub fn list(agent: AgentKind, env: &Env) -> Vec<Session> {
         return opencode::list(env);
     }
     let mut found = Vec::new();
-    for dir in sorted_entries(&projects_dir(agent, env), |_| true) {
+    let Some(root) = projects_dir(agent, env) else {
+        return found;
+    };
+    for dir in sorted_entries(&root, |_| true) {
         if !dir.is_dir() {
             continue;
         }
@@ -110,6 +113,12 @@ pub fn latest_messages(agent: AgentKind, path: &Path, count: usize) -> Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_home_nothing_is_listed() {
+        assert!(list(AgentKind::Claude, &Env::default()).is_empty());
+        assert!(list(AgentKind::Pi, &Env::default()).is_empty());
+    }
 
     #[test]
     fn session_id_follows_the_timestamp_for_pi_only() {
