@@ -117,9 +117,11 @@ struct LaunchContext<'a> {
 }
 
 /// Replace the process with the selected agent, started with `cwd` as its `PWD`.
-/// Returns without launching when nothing is selected or the agent is not installed.
+/// Returns without launching when nothing is selected or the agent is not installed (it
+/// may have been removed since the list was built, which sets a message).
 fn launch(
     picker: &Picker,
+    state: &mut State,
     terminal: &mut Terminal,
     ctx: &LaunchContext,
     arguments: &[String],
@@ -139,6 +141,8 @@ fn launch(
         .as_ref()
         .and_then(|b| search.find_executable(b).map(|p| (b, p)))
     else {
+        // It was installed when the list was built and is gone now.
+        state.message = format!("{} is no longer installed", agent.def.name);
         return Ok(());
     };
     remember(env, &agent.def.name);
@@ -284,7 +288,7 @@ pub(crate) fn run(args: &[String], env: &Env) -> Result<i32> {
             login_path: login_path.as_deref(),
             cwd: &cwd,
         };
-        launch(&picker, &mut terminal, &ctx, &arguments)?;
+        launch(&picker, &mut state, &mut terminal, &ctx, &arguments)?;
     }
 }
 
