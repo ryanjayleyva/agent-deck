@@ -212,7 +212,8 @@ fn run(fx: &Fx, spec: &Spec, rust: bool) -> Out {
             if rust {
                 s
             } else {
-                s.replace("/rex-agent-launcher/opencode/", "/agent-deck/opencode/")
+                common::shell_messages_as_ours(&s)
+                .replace("/rex-agent-launcher/opencode/", "/agent-deck/opencode/")
                 .replace("Usage: handoff [--agent", "Usage: agent-deck handoff [--agent")
                 .replace(
                     "session-browser, next to this file, does the\nsame from a list of sessions.",
@@ -407,7 +408,7 @@ fn id_with_a_slash_is_rejected() {
         &fx,
         &Spec::new(&["../x"]),
         1,
-        "handoff: not a session id: ../x",
+        "agent-deck handoff: not a session id: ../x",
     );
     both(&fx, &Spec::new(&["a/b"]), 1, "not a session id");
     both(
@@ -432,7 +433,7 @@ fn missing_id_and_missing_files() {
         &fx,
         &Spec::new(&["nope"]),
         1,
-        "handoff: no Claude Code session with id nope",
+        "agent-deck handoff: no Claude Code session with id nope",
     );
     // A missing .jsonl without a slash is looked up as an id; so is an existing non-jsonl file.
     both(
@@ -559,13 +560,13 @@ fn pi_missing() {
         &fx,
         &Spec::new(&["--agent", "pi", "nope"]),
         1,
-        "handoff: no Pi session with id nope",
+        "agent-deck handoff: no Pi session with id nope",
     );
     both(
         &fx,
         &Spec::new(&["--agent", "pi"]).cwd(&cwd),
         1,
-        "handoff: no Pi session found for <T>/proj",
+        "agent-deck handoff: no Pi session found for <T>/proj",
     );
 }
 
@@ -641,13 +642,13 @@ fn opencode_by_id_failures_keep_the_export_text() {
         &fx,
         &spec(&["--agent", "opencode", "ses_gone"]),
         1,
-        "opencode-export: no OpenCode session with id ses_gone",
+        "agent-deck export: no OpenCode session with id ses_gone",
     );
     let o = both(
         &fx,
         &spec(&["--agent", "opencode", "bad id"]),
         1,
-        "opencode-export: not a session id: bad id",
+        "agent-deck export: not a session id: bad id",
     );
     assert_eq!(o.clip, None);
     // A slash is a path, not an id, but OpenCode ids go to the exporter unchanged.
@@ -655,7 +656,7 @@ fn opencode_by_id_failures_keep_the_export_text() {
         &fx,
         &spec(&["--agent", "opencode", "a/b"]),
         1,
-        "opencode-export: not a session id: a/b",
+        "agent-deck export: not a session id: a/b",
     );
 }
 
@@ -667,13 +668,13 @@ fn opencode_with_a_missing_database() {
         &fx,
         &Spec::new(&["--agent", "opencode", "ses_new"]).opencode(),
         1,
-        "opencode-export: no OpenCode database at <T>/opencode.db",
+        "agent-deck export: no OpenCode database at <T>/opencode.db",
     );
     both(
         &fx,
         &Spec::new(&["--agent", "opencode"]).opencode(),
         1,
-        "opencode-export: no OpenCode database at <T>/opencode.db",
+        "agent-deck export: no OpenCode database at <T>/opencode.db",
     );
 }
 
@@ -706,7 +707,7 @@ fn opencode_by_cwd_without_a_session_reports_the_physical_path() {
         &fx,
         &Spec::new(&["--agent", "opencode"]).cwd(&cwd).opencode(),
         1,
-        "opencode-export: no OpenCode session found for <T>/nothing here",
+        "agent-deck export: no OpenCode session found for <T>/nothing here",
     );
     // Through a symlink only the second, physical, failure is reported.
     let link = fx.root.join("nlink");
