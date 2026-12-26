@@ -55,7 +55,7 @@ All optional, passed to `setup()`, for example `setup({ ratio = 0.7, close_key =
 
 ## What was checked
 
-- `rex config check` passes on a config that loads the module through `package.path` and calls `setup()` (what the pre-commit hook does), on one that loads it as `agent-deck.integrations.rex` (4 bindings, 3 actions), and on the real `~/.config/rex` config that loads it as `rex-agent-launcher` (3 actions).
+- `rex config check` passes on a config that loads the module through `package.path` and calls `setup()` (what the pre-commit hook does), on one that loads it as `agent-deck.integrations.rex` (4 bindings, 3 actions).
 - Pane order: in a temporary session, opening the picker and then the browser while the picker had focus gave browser, editor, picker, left to right.
 - The start-up script is run by `tests/launcher_script.rs`: given binary, not executable, a folder, the lookup order, `CARGO_HOME`, nothing found, and waiting for Enter.
 - `.githooks/pre-commit` fails when the module is broken (tried).
