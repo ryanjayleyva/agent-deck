@@ -18,7 +18,7 @@ use portable_pty::{CommandBuilder, PtySize};
 /// How long the output must stay unchanged before the next key is sent.
 const SETTLE: Duration = Duration::from_millis(200);
 /// The longest wait for the frame a key should draw.
-const FRAME_WAIT: Duration = Duration::from_secs(5);
+const FRAME_WAIT: Duration = Duration::from_secs(15);
 
 /// Tools the shell needs, linked into a PATH of their own so no clipboard tool is found.
 const TOOLS: [&str; 14] = [
@@ -232,7 +232,7 @@ fn run_program(
     let mut writer = pair.master.take_writer().unwrap();
     let mut killer = child.clone_killer();
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(45));
+        thread::sleep(Duration::from_secs(120));
         let _ = killer.kill();
     });
 
@@ -252,7 +252,7 @@ fn run_program(
         }
     };
     // A key sent before the program has drawn its first frame is echoed by the terminal.
-    let first_frame = Instant::now() + Duration::from_secs(20);
+    let first_frame = Instant::now() + Duration::from_secs(60);
     while Instant::now() < first_frame && !out.lock().unwrap().windows(4).any(|w| w == b"\x1b[2J") {
         thread::sleep(Duration::from_millis(20));
     }

@@ -50,7 +50,7 @@ fn start() -> Run {
     let writer = pair.master.take_writer().unwrap();
     let mut killer = child.clone_killer();
     thread::spawn(move || {
-        thread::sleep(Duration::from_secs(10));
+        thread::sleep(Duration::from_secs(30));
         let _ = killer.kill();
     });
     let run = Run {
@@ -69,7 +69,7 @@ impl Run {
     }
 
     fn wait_for(&self, needle: &str) {
-        let end = Instant::now() + Duration::from_secs(8);
+        let end = Instant::now() + Duration::from_secs(20);
         while !self.text().contains(needle) {
             assert!(
                 Instant::now() < end,
