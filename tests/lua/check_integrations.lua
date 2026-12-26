@@ -212,6 +212,34 @@ do
 	check(find(config, "#", "LEADER") == nil and find(config, "x", "LEADER") == nil, "wezterm: skipped keys stay unbound")
 end
 
+-- Neither module may guess the repo folder: "." would run files from whatever folder a pane
+-- is opened in. Loaded from a path that is not .../integrations/<name>.lua, both refuse.
+do
+	local function source(name)
+		local file = assert(io.open(root .. "/integrations/" .. name .. ".lua"))
+		local text = file:read("*a")
+		file:close()
+		return text
+	end
+
+	rex = { action = function() end, bind = function() end }
+	local ok, err = pcall(function()
+		local chunk = assert(loadstring(source("rex"), "@/elsewhere/rex.lua"))
+		chunk("integrations.rex").setup()
+	end)
+	check(not ok and tostring(err):find("cannot find the repo folder", 1, true), "rex: refuses an unknown folder")
+
+	package.loaded["wezterm"] = nil
+	package.preload["wezterm"] = function()
+		return { action = {}, config_builder = function() return {} end }
+	end
+	ok, err = pcall(function()
+		local chunk = assert(loadstring(source("wezterm"), "@/elsewhere/wezterm.lua"))
+		chunk("integrations.wezterm", "/elsewhere/wezterm.lua").apply_to_config({})
+	end)
+	check(not ok and tostring(err):find("cannot find the repo folder", 1, true), "wezterm: refuses an unknown folder")
+end
+
 if failures > 0 then
 	io.stderr:write(failures .. " check(s) failed\n")
 	os.exit(1)
