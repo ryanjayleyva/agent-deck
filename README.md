@@ -3,16 +3,20 @@
 ![agent-deck in a Rex window](assets/rex-agent-launcher-preview.png)
 
 agent-deck starts a terminal coding agent with one keypress and hands your work
-from one agent to another. Browse your earlier sessions, press Enter, and it
-copies a prompt that points the next agent at the old transcript. Paste it into
-any agent that can read files and it picks up the task where the last one
-stopped.
+from one session to another, with the same agent or a different one. Browse your
+earlier sessions, press Enter, and it copies a prompt that points the next
+session at the old transcript. Paste it into any agent that can read files and
+it picks up the task where the last one stopped.
 
 It supports Claude Code, OpenCode and Pi. It runs on macOS only. It has key
 bindings for [Rex](https://www.superlogical.com/rex/docs) and
 [WezTerm](https://wezterm.org/), and `agent-deck pick` works in any terminal.
 
 agent-deck does not install agents. Install the ones you want yourself.
+
+agent-deck used to be a zsh launcher. 1.0.0 is the first release of the Rust
+version, and the `v0.x` releases are the shell version. Upgrading from 0.x
+changes some things; see [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -31,30 +35,89 @@ agent-deck does not install agents. Install the ones you want yourself.
 ## Requirements
 
 - macOS.
-- Rust 1.88 or newer, to build it.
+- Rust 1.88 or newer, only to build from source (`cargo install` or a clone).
+  The release tarball and Homebrew are for Apple silicon (arm64) Macs. On an
+  Intel Mac, build from source.
 - Rex or WezTerm, if you want the key bindings.
 - `sqlite3`, only to read OpenCode sessions. macOS includes `/usr/bin/sqlite3`.
 
 ## Install
 
-Clone the repository, then build the binary with either command:
+Pick one of these. Only the binary is needed for `agent-deck pick` and
+`agent-deck sessions`; the Rex and WezTerm bindings also need the Lua folder,
+which the Homebrew, tarball and clone routes provide.
+
+**Homebrew** (arm64 Mac only). The tap is created once the v1.0.0 release
+assets exist.
 
 ```sh
+brew tap ryanjayleyva/tap
+brew install agent-deck
+```
+
+The binary goes into Homebrew's `bin` folder and the Lua modules into
+`$(brew --prefix)/share/agent-deck`.
+
+**Release tarball.** Download `agent-deck-v1.0.0-aarch64-apple-darwin.tar.gz`
+and `SHA256SUMS` from the
+[GitHub Releases](https://github.com/ryanjayleyva/agent-deck/releases) page.
+In the folder you downloaded them to:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+tar xzf agent-deck-v1.0.0-aarch64-apple-darwin.tar.gz
+```
+
+The binary is signed ad hoc only. If you downloaded the tarball in a browser,
+macOS marks it as quarantined and refuses to run the binary. Clear the mark:
+
+```sh
+xattr -d com.apple.quarantine agent-deck-v1.0.0-aarch64-apple-darwin/agent-deck
+```
+
+Move `agent-deck` onto your `PATH`, for example `/usr/local/bin`. Keep the
+unpacked folder if you use Rex or WezTerm, because it holds the Lua modules
+(`integrations/`) next to the binary.
+
+**cargo install** installs the binary only, to `~/.cargo/bin/agent-deck`. The
+Rex and WezTerm bindings need the tarball or a clone.
+
+```sh
+cargo install --git https://github.com/ryanjayleyva/agent-deck --tag v1.0.0
+```
+
+**A clone.** Build the binary with either command:
+
+```sh
+git clone https://github.com/ryanjayleyva/agent-deck
+cd agent-deck
 cargo build --release    # target/release/agent-deck
 cargo install --path .   # ~/.cargo/bin/agent-deck
 ```
 
 The terminal modules look for the binary like this. If the `bin` option is set,
-that file is used and nothing else is tried. Otherwise the order is `agent-deck`
-on your `PATH`, Homebrew's `bin` folder (`/opt/homebrew/bin`, or `$HOMEBREW_PREFIX/bin`),
-`~/.cargo/bin/agent-deck` (or `$CARGO_HOME/bin`), `agent-deck` next to the Lua files
-(a release tarball), then `target/release/agent-deck` in the repository. If none exists, the pane prints how to install it and waits for Enter.
+that file is used and nothing else is tried. Otherwise the order is:
+
+1. `agent-deck` on your `PATH`.
+2. Homebrew's `bin` folder (`/opt/homebrew/bin`, or `$HOMEBREW_PREFIX/bin`).
+3. `~/.cargo/bin/agent-deck` (or `$CARGO_HOME/bin`).
+4. `agent-deck` next to the Lua files (a release tarball).
+5. `target/release/agent-deck` in the repository.
+
+If none exists, the pane prints how to install it and waits for Enter.
 
 ### Rex
 
-Link the repository where Rex's `require` looks, then load the module:
+Link the folder that holds `integrations/` where Rex's `require` looks, then
+load the module. That folder is `$(brew --prefix)/share/agent-deck` for
+Homebrew, the unpacked folder for the tarball, and the repository for a clone:
 
 ```sh
+# Homebrew
+ln -s "$(brew --prefix)/share/agent-deck" ~/.config/rex/agent-deck
+# Tarball
+ln -s /path/to/unpacked-folder ~/.config/rex/agent-deck
+# Clone
 ln -s /path/to/agent-deck ~/.config/rex/agent-deck
 ```
 
@@ -68,9 +131,18 @@ Run `rex config check`, then `rex config reload`. Options and details:
 
 ### WezTerm
 
-Link the repository where WezTerm's `require` looks, then load the module:
+Link the folder that holds `integrations/` where WezTerm's `require` looks,
+then load the module. The folder is the same as for Rex:
+`$(brew --prefix)/share/agent-deck` for Homebrew, the unpacked folder for the
+tarball, the repository for a clone:
 
 ```sh
+# Homebrew
+ln -s "$(brew --prefix)/share/agent-deck" \
+  ~/.config/wezterm/agent-deck
+# Tarball
+ln -s /path/to/unpacked-folder ~/.config/wezterm/agent-deck
+# Clone
 ln -s /path/to/agent-deck ~/.config/wezterm/agent-deck
 ```
 
@@ -169,9 +241,9 @@ The file that ships with agent-deck is [agents.conf](agents.conf). When you run
 `$XDG_CONFIG_HOME/agent-deck/agents.conf`) if that file exists, and the built-in
 list otherwise. `agent-deck pick --config <path>` reads that file instead.
 
-The Rex and WezTerm modules pass `--config` only when you set the `agents` option,
-so by default they read `~/.config/agent-deck/agents.conf` if it exists and the
-built-in list otherwise, the same as running `agent-deck pick` yourself.
+The Rex and WezTerm modules pass `--config` only when you set the `agents`
+option, so by default they read `~/.config/agent-deck/agents.conf` if it exists
+and the built-in list otherwise, the same as running `agent-deck pick` yourself.
 
 The agent you launched last is remembered in `~/.local/state/agent-deck/last`
 (or under `$XDG_STATE_HOME`).
@@ -264,6 +336,28 @@ line is one message:
 
 ## Update
 
+Homebrew:
+
+```sh
+brew update
+brew upgrade agent-deck
+```
+
+Tarball: download and unpack the new release as above, replace the binary on
+your `PATH`, and point the Rex or WezTerm link at the new folder.
+
+```sh
+ln -sfn /path/to/agent-deck-NEW-aarch64-apple-darwin ~/.config/rex/agent-deck
+```
+
+`cargo install`:
+
+```sh
+cargo install --git https://github.com/ryanjayleyva/agent-deck --tag NEW --force
+```
+
+Clone:
+
 ```sh
 git pull
 cargo install --path . --force   # or: cargo build --release
@@ -275,10 +369,17 @@ Your Rex or WezTerm config does not change.
 
 Remove the link you made (`~/.config/rex/agent-deck` or
 `~/.config/wezterm/agent-deck`) and the `require` lines from your terminal
-config. Then remove the binary and the files agent-deck wrote:
+config. Then remove the binary, the way you installed it:
 
 ```sh
-cargo uninstall agent-deck
+brew uninstall agent-deck      # Homebrew
+cargo uninstall agent-deck     # cargo install, or cargo install --path .
+```
+
+For the tarball, delete the binary you moved onto your `PATH` and the unpacked
+folder. Then remove the files agent-deck wrote:
+
+```sh
 rm -rf ~/.local/state/agent-deck ~/.cache/agent-deck
 ```
 
@@ -294,8 +395,15 @@ takes more than 3 seconds, the current `PATH` is used instead. Check that
 `which <agent>` works in a fresh terminal. If the binary has another name, add
 it to the agent's line in your agents file.
 
-**The pane says the binary was not found.** Build or install it as shown above,
-or set the `bin` option.
+**The pane says the binary was not found.** Install it as shown above, or set
+the `bin` option. Rex and WezTerm started from the Dock or Finder often have a
+short `PATH` without Homebrew's folder. The modules try `/opt/homebrew/bin`
+anyway, but if you installed somewhere else, or want to be sure, give the full
+path:
+
+```lua
+bin = "/opt/homebrew/bin/agent-deck"
+```
 
 **The popup closes at once.** Run `agent-deck pick` in a normal terminal to see
 the error. A bad `--config` path is reported as "cannot read agents file".
@@ -306,6 +414,66 @@ above.
 
 **Nothing is copied.** The browser says whether `pbcopy` worked. If it did not,
 it still asks the terminal to copy, and whether that worked cannot be seen.
+
+## Stability
+
+From 1.0.0, agent-deck follows [semantic versioning](https://semver.org). Only
+the command line and the Lua option names are covered, not the Rust library.
+
+Covered, so a change to any of these needs a new major version:
+
+- The subcommands and flags: `pick [--config <path>]`, `sessions`,
+  `handoff [--agent claude|opencode|pi] [session-id | transcript-file]`,
+  `export SESSION-ID | --directory DIRECTORY`, and `--version`.
+- The exit codes below.
+- The agents file grammar, `Name|bin[,alt]|url[|description[|args hint]]`.
+- The file locations: the agents file, the remembered agent and the OpenCode
+  transcript cache, under the XDG folders as described above.
+- The shape of the OpenCode export file.
+- The handoff prompt, `Read <path> for context on the previous task.`
+- The option names of the Rex and WezTerm modules.
+
+Not covered, and may change in a minor or patch release:
+
+- The keys and layout of the picker and the session browser.
+- The wording of messages.
+- The formats agent-deck reads from other tools: the Claude Code, Pi and
+  OpenCode transcripts and the OpenCode database schema.
+- Clipboard behaviour.
+- The Rust library. The crate exposes modules such as `clipboard`, `naming`
+  and `tui`, but they exist for the binary and its tests. Nothing in the
+  library is a public interface, and `publish = false` keeps it off crates.io.
+
+### Exit codes
+
+- `0`: success, or `--help` or `--version`. `handoff` also exits 0 when the
+  clipboard copy fails, because the prompt is still printed.
+- `1`: every error, such as bad arguments, an unreadable agents file, no
+  session found, `sqlite3` missing or a failed terminal setup. Also `ctrl+c`
+  or a SIGINT, SIGTERM or SIGHUP in `pick` and `sessions`.
+
+`agent-deck pick` replaces itself with the agent when you launch one, so the
+exit code then is the agent's own.
+
+### Colors
+
+`NO_COLOR` set to any non-empty value turns colors off in `pick` and
+`sessions`, and the selected row is drawn in reverse video instead. An empty
+value is the same as unset. `COLORTERM=truecolor` or `24bit` gives `pick` a
+24-bit logo; anything else uses 256 colors.
+
+### Known rough edges
+
+- The exit codes of the two screens differ. `q` or `esc` in `sessions` exits 0
+  but `ctrl+c` exits 1, and `pick` has no key that exits 0, only `ctrl+c`,
+  which exits 1.
+- The remembered agent is stored by its display name. If you rename an agent in
+  your agents file, the picker forgets it and starts on the first row, without
+  a message.
+- `handoff` does not say when the clipboard copy failed. It prints the prompt
+  and exits 0, and only a successful copy writes `(copied to the clipboard)` to
+  stderr.
+- `handoff` reports a missing `.jsonl` path as `not a session id`.
 
 ## Development
 
