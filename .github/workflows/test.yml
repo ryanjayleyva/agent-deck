@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A new advisory can appear while the lockfile sits unchanged.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -24,6 +27,10 @@ jobs:
         with:
           ref: shell-final
           path: shell
+
+      # The tag is the reference every comparison trusts, so a moved tag must fail here.
+      - name: Check that shell-final is the commit the tests were written against
+        run: test "$(git -C shell rev-parse HEAD)" = 5d2ca730b0624a41f369379137b5f25407c10ac9
 
       - name: Check the tools the differential tests use
         run: |
@@ -47,7 +54,6 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
 
@@ -68,7 +74,7 @@ jobs:
           skipped=$(grep -c '^SKIPPED' test.log || true)
           echo "comparisons: $compared, skipped: $skipped"
           test "$skipped" -eq 0
-          test "$compared" -ge 80
+          test "$compared" -ge 90
 
       - name: Test (release)
         run: cargo test --release --locked
