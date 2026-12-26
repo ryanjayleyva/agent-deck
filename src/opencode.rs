@@ -4,10 +4,12 @@
 //! the `sqlite3` command line tool (read-only) and never written.
 
 use std::ffi::OsStr;
+use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -103,6 +105,54 @@ pub(crate) fn is_session_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// How long `sqlite3` may run, and how much of its output is kept. The screen asks for
+/// titles while it draws, so a wedged or huge database must not freeze or fill memory.
+const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
+const QUERY_OUTPUT_CAP: u64 = 64 << 20;
+
+/// `command.output()` with a deadline and a cap on each stream. A command that runs past
+/// the deadline is killed and gives an error. Output past the cap is dropped.
+fn output_within(command: &mut Command, timeout: Duration, cap: u64) -> std::io::Result<Output> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    fn drain(mut pipe: impl Read + Send + 'static, cap: u64) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            let _ = pipe.by_ref().take(cap).read_to_end(&mut kept);
+            // Keep reading so the child never blocks on a full pipe.
+            let _ = std::io::copy(&mut pipe, &mut std::io::sink());
+            kept
+        })
+    }
+    let stdout = child.stdout.take().map(|p| drain(p, cap));
+    let stderr = child.stderr.take().map(|p| drain(p, cap));
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "sqlite3 took too long",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let join = |h: Option<std::thread::JoinHandle<Vec<u8>>>| {
+        h.and_then(|h| h.join().ok()).unwrap_or_default()
+    };
+    Ok(Output {
+        status,
+        stdout: join(stdout),
+        stderr: join(stderr),
+    })
+}
+
 /// Run `sql` read-only against the OpenCode database and return its rows.
 pub(crate) fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
     let Some(sqlite3) = env.find_executable("sqlite3") else {
@@ -115,12 +165,16 @@ pub(crate) fn query(env: &Env, sql: &str) -> Result<Vec<Value>> {
     if database.as_os_str().as_bytes().first() == Some(&b'-') {
         database = Path::new(".").join(database);
     }
-    let out = Command::new(sqlite3)
-        .args([OsStr::new("-readonly"), OsStr::new("-json")])
-        .arg(database)
-        .arg(sql)
-        .stdin(Stdio::null())
-        .output()?;
+    let out = output_within(
+        Command::new(sqlite3)
+            .args([OsStr::new("-readonly"), OsStr::new("-json")])
+            .arg(database)
+            .arg(sql)
+            .stdin(Stdio::null()),
+        QUERY_TIMEOUT,
+        QUERY_OUTPUT_CAP,
+    )
+    .map_err(|e| Error::Failed(format!("opencode-export: {e}")))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let reason = stderr.trim_end();
@@ -341,6 +395,31 @@ mod tests {
             cache_dir(&env).as_deref(),
             Some(Path::new("/c/agent-deck/opencode"))
         );
+    }
+
+    #[test]
+    fn a_command_that_runs_too_long_is_killed() {
+        let start = Instant::now();
+        let err = output_within(
+            Command::new("/bin/sh").args(["-c", "exec sleep 120"]),
+            Duration::from_millis(200),
+            1024,
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(60));
+    }
+
+    #[test]
+    fn output_past_the_cap_is_dropped_and_the_command_still_finishes() {
+        let out = output_within(
+            Command::new("/bin/sh").args(["-c", "head -c 200000 /dev/zero"]),
+            Duration::from_secs(30),
+            10,
+        )
+        .unwrap();
+        assert!(out.status.success());
+        assert_eq!(out.stdout.len(), 10);
     }
 
     #[test]
