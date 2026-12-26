@@ -124,8 +124,8 @@ do
 	local own = load_rex({ agents = "/my/agents.conf" })
 	local own_pane = own.launch_agent_pane.run({ block_id = "b1" })
 	check(has_arg(own_pane.layout.options.command, "/my/agents.conf"), "rex: the agents option is passed to the picker")
-	local _, old = load_rex({ key = "ctrl+k" })
-	check(old["ctrl+k"] == "launch_agent", "rex: the deprecated key option still sets the popup chord")
+	local stale_ok, stale = pcall(load_rex, { key = "ctrl+k" })
+	check(not stale_ok and tostring(stale):find("popup_key", 1, true), "rex: the removed key option is an error that names popup_key")
 end
 
 -- WezTerm: `wezterm.action` makes a table per action, `config_builder` an empty config. The
