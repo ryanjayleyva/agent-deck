@@ -154,7 +154,8 @@ For example:
 Claude Code|claude|https://claude.com||--continue  --resume  --model <alias>
 ```
 
-- The first binary found on your `PATH` is used.
+- The first binary found on your `PATH` is used. A binary is a command name, not
+  a path, and only absolute folders in `PATH` are searched.
 - `url` is required but is not shown or opened.
 - `description` is shown under the list when the row is selected. Leave it empty
   to give a hint without one.
