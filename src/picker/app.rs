@@ -78,14 +78,15 @@ pub(crate) fn handle_key(picker: &mut Picker, state: &mut State, key: &Key) -> A
     Action::None
 }
 
+/// Usage text of `agent-deck pick`.
+pub(crate) const PICK_USAGE: &str = "usage: agent-deck pick [--config <path>]";
+
 /// The `--config` path, or none. Anything else is a usage error.
 fn parse_args(args: &[String]) -> Result<Option<PathBuf>> {
     match args {
         [] => Ok(None),
         [flag, path] if flag == "--config" => Ok(Some(PathBuf::from(path))),
-        _ => Err(Error::Usage(
-            "usage: agent-deck pick [--config <path>]".to_string(),
-        )),
+        _ => Err(Error::Usage(PICK_USAGE.to_string())),
     }
 }
 
