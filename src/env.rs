@@ -36,13 +36,18 @@ impl Env {
     }
 
     /// First executable file called `name` on `PATH`. With no `PATH` at all it looks in
-    /// the usual system folders, as bash does. Empty entries are not searched.
+    /// the usual system folders, as bash does. Only absolute entries are searched, so a
+    /// `.` or `bin` in `PATH` cannot make a file in the current directory run, and a
+    /// `name` with a `/` is never a command name.
     pub(crate) fn find_executable(&self, name: &str) -> Option<PathBuf> {
+        if name.contains('/') {
+            return None;
+        }
         let path = self
             .get("PATH")
             .unwrap_or(OsStr::new("/usr/local/bin:/usr/bin:/bin"));
         std::env::split_paths(path)
-            .filter(|d| !d.as_os_str().is_empty())
+            .filter(|d| d.is_absolute())
             .map(|d| d.join(name))
             .find(|p| is_executable(p))
     }
@@ -107,6 +112,16 @@ mod tests {
         assert!(Env::default().find_executable("sh").is_some());
         let set = Env::from_pairs([("PATH", "/nonexistent:")]);
         assert_eq!(set.find_executable("sh"), None);
+    }
+
+    #[test]
+    fn find_executable_ignores_relative_entries_and_names_with_a_slash() {
+        let relative = Env::from_pairs([("PATH", ".:bin:/nonexistent")]);
+        assert_eq!(relative.find_executable("sh"), None);
+        let usual = Env::from_pairs([("PATH", "/bin")]);
+        assert!(usual.find_executable("sh").is_some());
+        assert_eq!(usual.find_executable("/bin/sh"), None);
+        assert_eq!(usual.find_executable("../bin/sh"), None);
     }
 
     #[test]
