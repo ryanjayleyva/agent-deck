@@ -115,7 +115,12 @@ impl Terminal {
                 std::process::exit(1);
             }
         });
-        let before = stty(&["-g"])?;
+        let before = stty(&["-g"]).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("agent-deck: cannot set up the terminal with stty: {e}"),
+            )
+        })?;
         // `min 0 time 1` is the escape timeout: a read gives up after 100 ms.
         let set = stty(&["-icanon", "-echo", "-isig", "min", "0", "time", "1"]);
         if let Err(e) = set {
@@ -189,6 +194,10 @@ impl Terminal {
                 }
                 Err(e) => return Err(e),
             }
+        }
+        // A hangup in the middle of a line leaves half a line, and nobody asked to run it.
+        if self.signaled() {
+            return Ok(None);
         }
         Ok(Some(String::from_utf8_lossy(&line).into_owned()))
     }
