@@ -27,7 +27,8 @@
 --                 agent-deck next to these files (a release tarball), else
 --                 target/release/agent-deck in the repo root (cargo build --release)
 --   agents        path to your own agents file (see agents.conf).
---                 Default: agents.conf in the repo folder (the one above integrations/)
+--                 Default: none, so agent-deck reads ~/.config/agent-deck/agents.conf,
+--                 else its built-in list
 --   leader        { key, mods, timeout_milliseconds } set only when your config
 --                 has no leader yet. Default { key = "a", mods = "CTRL", timeout_milliseconds = 1000 }
 --   sessions_key  key pressed after the leader for the session browser, or false
@@ -80,7 +81,7 @@ function M.apply_to_config(config, opts)
 	opts = opts or {}
 	local dir = root()
 	local bin = opts.bin or ""
-	local agents = opts.agents or (dir .. "/agents.conf")
+	local agents = opts.agents
 	local ratio = opts.ratio or 0.65
 	-- WezTerm sizes the NEW pane, Rex sizes the part before it.
 	local side_size = { Percent = math.floor((1 - ratio) * 100 + 0.5) }
@@ -96,7 +97,7 @@ function M.apply_to_config(config, opts)
 		config.leader = opts.leader or { key = "a", mods = "CTRL", timeout_milliseconds = 1000 }
 	end
 
-	local picker = command(dir, bin, "pick", "--config", agents)
+	local picker = agents and command(dir, bin, "pick", "--config", agents) or command(dir, bin, "pick")
 	local browser = command(dir, bin, "sessions")
 
 	config.keys = config.keys or {}

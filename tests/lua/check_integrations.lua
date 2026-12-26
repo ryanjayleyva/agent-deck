@@ -108,7 +108,7 @@ do
 	check(pane.anchor_id == "root-split", "rex: the picker anchors to the window's root split")
 	check(pane.side == "after" and pane.direction == "horizontal", "rex: the picker opens on the right")
 	check(math.abs(pane.ratio - 0.65) < 1e-9, "rex: the picker leaves 65% to what is open")
-	check(has_arg(pane.layout.options.command, "--config"), "rex: the picker is given the agents file")
+	check(not has_arg(pane.layout.options.command, "--config"), "rex: without an agents option the binary uses its built-in list")
 
 	local sessions = actions.browse_sessions.run(ctx)
 	check(sessions.side == "before", "rex: the session browser opens on the left")
@@ -121,6 +121,9 @@ do
 	check(binds["ctrl+a>shift+3"] == nil, "rex: popup_key = false skips that binding")
 	check(binds["ctrl+q"] == "pane.close" and binds["ctrl+p"] == "launch_agent_pane", "rex: keys can be changed")
 	check(binds["ctrl+a>shift+1"] == "browse_sessions", "rex: unset keys keep their defaults")
+	local own = load_rex({ agents = "/my/agents.conf" })
+	local own_pane = own.launch_agent_pane.run({ block_id = "b1" })
+	check(has_arg(own_pane.layout.options.command, "/my/agents.conf"), "rex: the agents option is passed to the picker")
 	local _, old = load_rex({ key = "ctrl+k" })
 	check(old["ctrl+k"] == "launch_agent", "rex: the deprecated key option still sets the popup chord")
 end
@@ -210,6 +213,13 @@ do
 	check(config.leader.key == "b", "wezterm: an existing leader is kept")
 	check(#config.keys == 1 + 4, "wezterm: existing keys are kept and false skips a binding, got " .. #config.keys)
 	check(find(config, "#", "LEADER") == nil and find(config, "x", "LEADER") == nil, "wezterm: skipped keys stay unbound")
+end
+
+do
+	local plain = find(load_wezterm({}), "#", "LEADER").args.args
+	check(not has_arg(plain, "--config"), "wezterm: without an agents option the binary uses its built-in list")
+	local own = find(load_wezterm({}, { agents = "/my/agents.conf" }), "#", "LEADER").args.args
+	check(has_arg(own, "--config") and has_arg(own, "/my/agents.conf"), "wezterm: the agents option is passed to the picker")
 end
 
 -- Neither module may guess the repo folder: "." would run files from whatever folder a pane
