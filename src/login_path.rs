@@ -1,6 +1,6 @@
 //! The PATH of the user's own interactive login shell, so agents installed through
 //! `~/.zshrc` or `~/.bashrc` exports are found when the popup was started with a bare PATH.
-//! Port of the shell launcher's `lib/login-path.sh`, plus a time limit and an output cap.
+//! The shell is asked once, with a time limit and a cap on how much of its output is read.
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -23,6 +23,8 @@ const CAP: usize = 64 * 1024;
 /// pipe open, and it is long enough to survive a machine that is busy.
 const DRAIN: Duration = Duration::from_secs(1);
 
+/// The markers around the PATH in the shell's output, so noise from a startup file is skipped.
+/// They keep the shell launcher's names, because the comparison tests feed both the same output.
 const START: &[u8] = b"__REX_PATH__";
 const END: &[u8] = b"__REX_END__";
 

@@ -328,10 +328,6 @@ with `cargo fmt --check`, `cargo audit` and `cargo deny` (see
 `.githooks/pre-commit` loads both terminal modules and needs `rex` installed.
 Enable it with `git config core.hooksPath .githooks`.
 
-The earlier shell launcher is frozen at the `shell-final` tag. The comparison
-tests check it out in CI, and `AGENT_DECK_SHELL_DIR` points at a checkout of
-it.
-
 ## Feedback
 
 Open an issue at https://github.com/ryanjayleyva/agent-deck/issues.

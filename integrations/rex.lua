@@ -7,7 +7,7 @@
 -- after `ln -s /path/to/agent-deck ~/.config/rex/agent-deck`. The older
 -- `require("rex-agent-launcher").setup()` keeps working through init.lua.
 --
--- Needs the agent-deck binary (see docs/integration/rex.md). A third chord opens
+-- Needs the agent-deck binary (see docs/integration/rex.md). The sessions_key chord opens
 -- a browser of your Claude Code, OpenCode or Pi sessions in a pane on the left: space
 -- previews one and enter copies a prompt that points an agent at it.
 --
@@ -31,7 +31,7 @@
 --             Default { 0.1, 0.1, 0.8, 0.8 }
 --   bin       path to the agent-deck binary. Default: agent-deck on PATH, else
 --             ~/.cargo/bin/agent-deck (cargo install --path .), else
---             target/release/agent-deck next to this file (cargo build --release)
+--             target/release/agent-deck in the repo root (cargo build --release)
 --   ratio     share of the window width that everything already open keeps when
 --             the picker or the session browser opens beside it, between 0 and 1.
 --             Default 0.65

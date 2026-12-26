@@ -9,7 +9,7 @@ use crate::error::{Error, Result};
 use crate::naming::{claude_folder_name, pi_folder_name};
 use crate::opencode;
 
-/// Usage text, the header comment of the shell script (no trailing newline).
+/// Usage text, printed for bad arguments and for `--help` (no trailing newline).
 pub(crate) const HANDOFF_USAGE: &str = r"Print a prompt that points a new agent at a previous Claude Code, OpenCode
 or Pi session, and copy it to the clipboard.
 
