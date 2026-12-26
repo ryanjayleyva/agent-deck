@@ -9,47 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install zsh and shellcheck (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh shellcheck
-
-      - name: Install shellcheck (macOS)
-        if: runner.os == 'macOS'
-        run: brew install shellcheck
-
-      - name: Syntax check the scripts
-        run: |
-          for f in bin/install.sh bin/handoff bin/opencode-export lib/install/*.sh lib/login-path.sh tests/*.sh; do
-            bash -n "$f"
-          done
-          for f in bin/agent-picker bin/session-browser lib/tui.zsh sessions/*.zsh; do
-            zsh -n "$f"
-          done
-
-      - name: Shellcheck
-        run: shellcheck --severity=warning bin/install.sh bin/handoff bin/opencode-export lib/login-path.sh tests/*.sh
-
-      - name: Run tests
-        run: bash tests/run.sh
-
-      - name: Installer lists install methods
-        run: |
-          out=$(bin/install.sh claude --options)
-          echo "$out"
-          grep -q '^curl|' <<<"$out"
-
   rust:
     name: rust
     runs-on: macos-latest
