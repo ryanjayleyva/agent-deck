@@ -43,7 +43,9 @@ local launcher = require(((...):gsub("[^.]+$", "launcher")))
 
 local function root()
 	local source = debug.getinfo(1, "S").source:gsub("^@", "")
-	return source:match("^(.*)/integrations/rex%.lua$") or "."
+	local dir = source:match("^(.*)/integrations/rex%.lua$")
+	-- A guess such as "." would run files from whatever folder a pane is opened in.
+	return dir or error("agent-deck: cannot find the repo folder from " .. source, 0)
 end
 
 -- Where the focused terminal is. Rex's `pwd` only knows a directory the shell

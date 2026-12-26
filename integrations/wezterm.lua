@@ -52,7 +52,9 @@ local launcher = require((module_name:gsub("[^.]+$", "launcher")))
 -- `require` passes to the chunk, else from searching package.path.
 local function root()
 	local path = module_path or package.searchpath(module_name, package.path)
-	return (path and path:match("^(.*)/integrations/wezterm%.lua$")) or "."
+	local dir = path and path:match("^(.*)/integrations/wezterm%.lua$")
+	-- A guess such as "." would run files from whatever folder a pane is opened in.
+	return dir or error("agent-deck: cannot find the repo folder from " .. tostring(path), 0)
 end
 
 -- The key, or nil when the option is false. A shifted symbol such as ! may reach
