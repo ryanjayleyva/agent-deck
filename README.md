@@ -327,9 +327,9 @@ with `cargo fmt --check`, `cargo audit` and `cargo deny` (see
 `.githooks/pre-commit` loads both terminal modules and needs `rex` installed.
 Enable it with `git config core.hooksPath .githooks`.
 
-`bin/`, `lib/`, `sessions/` and `tests/*.sh` are the earlier shell launcher.
-They are kept for now for the comparison tests and are not part of the Rust
-binary.
+The earlier shell launcher is frozen at the `shell-final` tag. The comparison
+tests check it out in CI, and `AGENT_DECK_SHELL_DIR` points at a checkout of
+it.
 
 ## Feedback
 
