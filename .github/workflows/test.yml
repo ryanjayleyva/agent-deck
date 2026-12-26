@@ -21,13 +21,16 @@ jobs:
       # GitHub, and the tests fail instead of skipping when this checkout is missing.
       AGENT_DECK_SHELL_DIR: ${{ github.workspace }}/shell
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Check out the shell launcher (shell-final)
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: shell-final
           path: shell
+          persist-credentials: false
 
       # The tag is the reference every comparison trusts, so a moved tag must fail here.
       - name: Check that shell-final is the commit the tests were written against
@@ -50,7 +53,7 @@ jobs:
           brew install luajit
           luajit tests/lua/check_integrations.lua
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cargo/registry
@@ -90,7 +93,9 @@ jobs:
     name: rust (minimum version)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       # The version comes from Cargo.toml, so the two cannot drift apart. This only checks that
       # everything compiles; the full tests run on the current stable toolchain in the rust job.
