@@ -17,10 +17,11 @@ use serde_json::Value;
 use crate::env::Env;
 use crate::error::{Error, Result};
 
-/// Usage text, the header comment of the shell script (no trailing newline).
+/// Usage text, printed for bad arguments and for `--help` (no trailing newline).
 pub(crate) const EXPORT_USAGE: &str = r#"Write an OpenCode session as a .jsonl transcript and print its path, so
-`agent-deck handoff` and `agent-deck sessions` can point another agent at it. OpenCode keeps
-sessions in a SQLite database, not in files an agent can be told to read.
+`agent-deck handoff` and `agent-deck sessions` can point another agent at it.
+OpenCode keeps sessions in a SQLite database, not in files an agent can be told
+to read.
 
 Usage: agent-deck export SESSION-ID
        agent-deck export --directory DIRECTORY

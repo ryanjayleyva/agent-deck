@@ -184,8 +184,8 @@ struct Out {
 fn usage_edits(s: &str) -> String {
     s.replace("rex-agent-launcher", "agent-deck")
         .replace(
-            "so\nbin/handoff and session-browser can point another agent at it.",
-            "so\n`agent-deck handoff` and `agent-deck sessions` can point another agent at it.",
+            "so\nbin/handoff and session-browser can point another agent at it. OpenCode keeps\nsessions in a SQLite database, not in files an agent can be told to read.",
+            "so\n`agent-deck handoff` and `agent-deck sessions` can point another agent at it.\nOpenCode keeps sessions in a SQLite database, not in files an agent can be told\nto read.",
         )
         .replace(
             "Usage: opencode-export SESSION-ID\n       opencode-export --directory",
