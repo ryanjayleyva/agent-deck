@@ -226,6 +226,9 @@ it.
 agent-deck <pick|sessions|handoff|export> [args]
 ```
 
+`agent-deck --help` prints this, and `agent-deck <command> --help` prints the
+usage of one command.
+
 `agent-deck handoff` prints the prompt and copies it to the clipboard, without
 the browser:
 
