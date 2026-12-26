@@ -264,9 +264,13 @@ pub(crate) fn handoff(args: &[String], env: &Env) -> Result<Handoff> {
         None => "",
     };
     let transcript = find_transcript(agent, arg, env)?;
-    Ok(Handoff {
-        prompt: prompt_for(&transcript),
-    })
+    let prompt = prompt_for(&transcript);
+    // Decided difference from the shell: the prompt is printed and copied, and control
+    // characters in a file name could drive the terminal or hide text.
+    if crate::text::scrub_control_chars(&prompt) != prompt {
+        return failed("handoff: the transcript path has control characters in it".to_string());
+    }
+    Ok(Handoff { prompt })
 }
 
 #[cfg(test)]
@@ -412,6 +416,18 @@ mod tests {
         assert_eq!(
             projects_dir(AgentKind::Claude, &env),
             Some(PathBuf::from("/c/projects"))
+        );
+    }
+
+    #[test]
+    fn a_transcript_path_with_control_characters_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bad = tmp.path().join("a\x1b]0;x\x07b.jsonl");
+        std::fs::write(&bad, "").unwrap();
+        let err = handoff(&args(&[bad.to_str().unwrap()]), &Env::default()).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "handoff: the transcript path has control characters in it"
         );
     }
 
