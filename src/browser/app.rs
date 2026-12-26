@@ -184,22 +184,25 @@ fn copy_selected(browser: &Browser, env: &Env) -> (String, bool) {
     let Some(s) = browser.selected.and_then(|i| browser.sessions.get(i)) else {
         return (String::new(), false);
     };
-    let transcript = match s.agent {
-        AgentKind::OpenCode => opencode::export_session(env, &s.reference).ok(),
-        _ => Some(PathBuf::from(&s.reference)),
-    };
-    let prompt = transcript
-        .and_then(|t| handoff(&[t.to_string_lossy().into_owned()], env).ok())
-        .map(|h| h.prompt)
-        .filter(|p| !p.is_empty());
-    let Some(prompt) = prompt else {
-        let message = "Could not build a prompt for this session.";
-        return (message.to_string(), false);
-    };
-    if text::scrub_control_chars(&prompt) != prompt {
-        let message = "This session's file name has control characters in it.";
-        return (message.to_string(), false);
+    let built = match s.agent {
+        AgentKind::OpenCode => opencode::export_session(env, &s.reference),
+        _ => Ok(PathBuf::from(&s.reference)),
     }
+    .and_then(|t| handoff(&[t.to_string_lossy().into_owned()], env));
+    // `handoff` refuses a path with control characters, so the prompt is safe to send.
+    let prompt = match built {
+        Ok(h) if !h.prompt.is_empty() => h.prompt,
+        Ok(_) => {
+            return (
+                "Could not build a prompt for this session.".to_string(),
+                false,
+            );
+        }
+        Err(e) => {
+            let reason = text::scrub_control_chars(&e.to_string());
+            return (format!("Could not build a prompt: {reason}"), false);
+        }
+    };
     let copied = clipboard::copy(env, &prompt);
     // Nothing to report if the terminal is gone; the next frame fails the same way.
     let _ = std::io::stdout().write_all(osc52(&prompt).as_bytes());
@@ -374,6 +377,23 @@ mod tests {
             2
         );
         assert_eq!(b.selected.map(|s| b.sessions[s].id.as_str()), Some("b"));
+    }
+
+    #[test]
+    fn copying_a_session_says_why_it_failed() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join(".claude/projects/-x");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a\x1b]0;x\x07b.jsonl"), "").unwrap();
+        let env = Env::from_pairs([("HOME", home.path().as_os_str())]);
+        let b = load(&env, "/x");
+        assert_eq!(b.sessions.len(), 1);
+        let (message, ok) = copy_selected(&b, &env);
+        assert!(!ok);
+        assert_eq!(
+            message,
+            "Could not build a prompt: handoff: the transcript path has control characters in it"
+        );
     }
 
     #[test]
