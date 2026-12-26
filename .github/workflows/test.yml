@@ -4,45 +4,98 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A new advisory can appear while the lockfile sits unchanged.
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+  rust:
+    name: rust
+    runs-on: macos-latest
+    env:
+      # The differential tests compare against the frozen shell launcher. `CI` is set by
+      # GitHub, and the tests fail instead of skipping when this checkout is missing.
+      AGENT_DECK_SHELL_DIR: ${{ github.workspace }}/shell
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Install zsh and shellcheck (Linux)
-        if: runner.os == 'Linux'
+      - name: Check out the shell launcher (shell-final)
+        uses: actions/checkout@v5
+        with:
+          ref: shell-final
+          path: shell
+
+      # The tag is the reference every comparison trusts, so a moved tag must fail here.
+      - name: Check that shell-final is the commit the tests were written against
+        run: test "$(git -C shell rev-parse HEAD)" = 5d2ca730b0624a41f369379137b5f25407c10ac9
+
+      - name: Check the tools the differential tests use
         run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh shellcheck
-
-      - name: Install shellcheck (macOS)
-        if: runner.os == 'macOS'
-        run: brew install shellcheck
-
-      - name: Syntax check the scripts
-        run: |
-          for f in bin/install.sh bin/handoff bin/opencode-export lib/install/*.sh lib/login-path.sh tests/*.sh; do
-            bash -n "$f"
+          git -C shell describe --tags --exact-match
+          for tool in zsh jq sqlite3; do
+            command -v "$tool" || { echo "missing $tool"; exit 1; }
           done
-          for f in bin/agent-picker bin/session-browser lib/tui.zsh sessions/*.zsh; do
-            zsh -n "$f"
-          done
+          zsh --version
+          jq --version
+          sqlite3 --version
 
-      - name: Shellcheck
-        run: shellcheck --severity=warning bin/install.sh bin/handoff bin/opencode-export lib/login-path.sh tests/*.sh
-
-      - name: Run tests
-        run: bash tests/run.sh
-
-      - name: Installer lists install methods
+      # LuaJIT stands in for the Lua of Rex and WezTerm (both are Lua 5.1 based). This checks the
+      # two modules load and register their chords, not that they run inside the real terminals.
+      - name: Check that the Rex and WezTerm modules load
         run: |
-          out=$(bin/install.sh claude --options)
-          echo "$out"
-          grep -q '^curl|' <<<"$out"
+          brew install luajit
+          luajit tests/lua/check_integrations.lua
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test (debug)
+        shell: bash
+        run: cargo test --locked --no-fail-fast -- --nocapture 2>&1 | tee test.log
+
+      - name: Check that the differential tests really compared with the shell
+        shell: bash
+        run: |
+          compared=$(grep -c '^shell-oracle: ' test.log || true)
+          skipped=$(grep -c '^SKIPPED' test.log || true)
+          echo "comparisons: $compared, skipped: $skipped"
+          test "$skipped" -eq 0
+          test "$compared" -ge 90
+
+      - name: Test (release)
+        run: cargo test --release --locked
+
+      - name: Audit and policy
+        run: |
+          brew install cargo-audit cargo-deny
+          cargo audit
+          cargo deny --locked check
+
+  msrv:
+    name: rust (minimum version)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The version comes from Cargo.toml, so the two cannot drift apart. This only checks that
+      # everything compiles; the full tests run on the current stable toolchain in the rust job.
+      - name: Build with the oldest supported Rust
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal
+          cargo "+$version" check --locked --all-targets

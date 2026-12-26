@@ -1,19 +1,42 @@
 #!/usr/bin/env bash
-# Block the commit if this repo's Rex config is invalid.
-# Validates the repo's own init.lua, not the live ~/.config/rex
-# (which is a symlink into the dotfiles-macos repo).
+# Block the commit if the Rex or WezTerm integration in this repo does not load.
+# Validates the repo's own files, not the live ~/.config/rex or ~/.wezterm.lua.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
-config="$root/init.lua"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
 
 if ! command -v rex >/dev/null 2>&1; then
     echo "pre-commit: 'rex' not found in PATH, cannot validate config." >&2
     exit 1
 fi
 
-echo "pre-commit: running rex config check on $config..."
-if ! rex config check "$config"; then
+# A config that loads the module and calls setup(), so the actions are checked too.
+cat >"$tmp/init.lua" <<LUA
+package.path = "$root/?.lua;" .. package.path
+require("integrations.rex").setup()
+LUA
+echo "pre-commit: running rex config check on the Rex integration..."
+if ! rex config check "$tmp/init.lua" >"$tmp/rex.out" 2>&1; then
+    cat "$tmp/rex.out" >&2
     echo "pre-commit: rex config check failed, commit aborted." >&2
     exit 1
+fi
+
+if command -v wezterm >/dev/null 2>&1; then
+    cat >"$tmp/wezterm.lua" <<LUA
+package.path = "$root/?.lua;" .. package.path
+local config = require("wezterm").config_builder()
+require("integrations.wezterm").apply_to_config(config)
+return config
+LUA
+    echo "pre-commit: loading the WezTerm integration..."
+    keys="$(wezterm --config-file "$tmp/wezterm.lua" show-keys 2>&1 | grep -c ' LEADER ' || true)"
+    if [ "$keys" -lt 7 ]; then
+        echo "pre-commit: the WezTerm integration did not load (found $keys leader bindings, expected 7), commit aborted." >&2
+        exit 1
+    fi
+else
+    echo "pre-commit: 'wezterm' not found in PATH, skipping the WezTerm check."
 fi
