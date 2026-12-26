@@ -262,9 +262,25 @@ fn usage_for_a_bad_agent() {
 #[test]
 fn usage_for_a_dash_first_argument() {
     let Some(fx) = fx() else { return };
-    both(&fx, &Spec::new(&["-h"]), 1, USAGE_HEAD);
-    both(&fx, &Spec::new(&["--help"]), 1, USAGE_HEAD);
     both(&fx, &Spec::new(&["-"]), 1, USAGE_HEAD);
+}
+
+/// A decided difference: `--help` is a request, so the usage goes to stdout and the exit
+/// code is 0, where the shell treats it as a bad argument and prints to stderr.
+#[test]
+fn help_prints_the_usage_and_exits_zero() {
+    let Some(fx) = fx() else { return };
+    for flag in ["-h", "--help"] {
+        let spec = Spec::new(&[flag]);
+        let sh = run(&fx, &spec, false);
+        assert_eq!(sh.code, 1);
+        assert!(sh.stderr.contains(USAGE_HEAD), "{sh:?}");
+        let rs = run(&fx, &spec, true);
+        assert_eq!(rs.code, 0, "{rs:?}");
+        assert_eq!(rs.stdout.trim_end(), sh.stderr.trim_end());
+        assert_eq!(rs.stderr, "");
+        assert_eq!(rs.clip, None);
+    }
 }
 
 #[test]

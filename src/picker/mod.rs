@@ -8,7 +8,7 @@ mod model;
 mod render;
 mod state;
 
-pub(crate) use app::run;
+pub(crate) use app::{PICK_USAGE, run};
 pub(crate) use config::installed_binary;
 #[cfg(test)]
 pub(crate) use config::{AgentDef, EMBEDDED_CONFIG, parse};

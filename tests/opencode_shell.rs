@@ -328,7 +328,6 @@ fn usage_errors() {
         &[][..],
         &["--directory"][..],
         &["-x"][..],
-        &["--help"][..],
         &["-"][..],
         &["a", "b", "c"][..],
         &["a", "b"][..],
@@ -338,6 +337,26 @@ fn usage_errors() {
         let o = check(&fx, &exp(args), 1, USAGE_HEAD, true);
         assert_eq!(o.stdout, "");
         assert!(o.files.is_empty());
+    }
+}
+
+/// A decided difference: `--help` is a request, so the usage goes to stdout and the exit
+/// code is 0, where the shell treats it as a bad argument and prints to stderr.
+#[test]
+fn help_prints_the_usage_and_exits_zero() {
+    let Some(fx) = fx() else { return };
+    for flag in ["-h", "--help"] {
+        let spec = exp(&[flag]);
+        let sh = run(&fx, &spec, false);
+        let shell_usage = usage_edits(&sh.stderr);
+        // The shell only knows --help as a bad option; -h is the same to it.
+        assert_eq!(sh.code, 1);
+        assert!(shell_usage.contains(USAGE_HEAD), "{sh:?}");
+        let rs = run(&fx, &spec, true);
+        assert_eq!(rs.code, 0, "{rs:?}");
+        assert_eq!(rs.stdout.trim_end(), shell_usage.trim_end());
+        assert_eq!(rs.stderr, "");
+        assert!(rs.files.is_empty());
     }
 }
 
