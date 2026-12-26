@@ -106,15 +106,24 @@ at it.
 
 Skip this for any terminal other than Rex and WezTerm.
 
-Link the folder that holds `integrations/` where your terminal's `require`
-looks. That folder is `$(brew --prefix)/share/agent-deck` for Homebrew, the
-unpacked folder for the tarball, and the repository for a clone.
+Your terminal loads the Lua modules through `require`, so link the folder that
+holds `integrations/` into its config folder. Which folder depends on how you
+installed:
+
+| Installed with | Folder to link                      |
+| -------------- | ----------------------------------- |
+| Homebrew       | `$(brew --prefix)/share/agent-deck` |
+| Tarball        | the folder you unpacked             |
+| Source         | the folder you cloned               |
+
+Run **one** `ln -s`: your folder first, the link second. The examples below use
+the Homebrew folder.
 
 **Rex**
 
 ```sh
-ln -s "$(brew --prefix)/share/agent-deck" ~/.config/rex/agent-deck  # Homebrew
-ln -s /path/to/folder ~/.config/rex/agent-deck                      # other
+mkdir -p ~/.config/rex
+ln -s "$(brew --prefix)/share/agent-deck" ~/.config/rex/agent-deck
 ```
 
 ```lua
@@ -127,8 +136,8 @@ Then run `rex config check` and `rex config reload`.
 **WezTerm**
 
 ```sh
-ln -s "$(brew --prefix)/share/agent-deck" ~/.config/wezterm/agent-deck  # brew
-ln -s /path/to/folder ~/.config/wezterm/agent-deck                      # other
+mkdir -p ~/.config/wezterm
+ln -s "$(brew --prefix)/share/agent-deck" ~/.config/wezterm/agent-deck
 ```
 
 ```lua
@@ -142,6 +151,9 @@ return config
 ```
 
 Reload with `CTRL-SHIFT-R`.
+
+For a tarball or a clone, replace the first path with your folder, for example
+`ln -s ~/agent-deck ~/.config/wezterm/agent-deck`.
 
 ### Default keys
 
