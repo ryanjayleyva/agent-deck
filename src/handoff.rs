@@ -96,13 +96,14 @@ fn parse_args(args: &[String]) -> Result<(AgentKind, Option<&str>)> {
     Ok((agent, rest.first().map(String::as_str)))
 }
 
-/// Folder holding the sessions of `agent`.
-pub(crate) fn projects_dir(agent: AgentKind, env: &Env) -> PathBuf {
-    let home = Path::new(env.get("HOME").unwrap_or_default());
+/// Folder holding the sessions of `agent`. `None` when it hangs off `HOME` and `HOME` is
+/// not set, so a relative path never makes the current directory look like a session folder.
+pub(crate) fn projects_dir(agent: AgentKind, env: &Env) -> Option<PathBuf> {
+    let home = || env.get("HOME").map(Path::new);
     match (agent, env.get("CLAUDE_CONFIG_DIR")) {
-        (AgentKind::Pi, _) => home.join(".pi/agent/sessions"),
-        (_, Some(dir)) => Path::new(dir).join("projects"),
-        _ => home.join(".claude/projects"),
+        (AgentKind::Pi, _) => home().map(|h| h.join(".pi/agent/sessions")),
+        (_, Some(dir)) => Some(Path::new(dir).join("projects")),
+        _ => home().map(|h| h.join(".claude/projects")),
     }
 }
 
@@ -196,13 +197,15 @@ fn opencode_transcript(arg: &str, env: &Env) -> Result<PathBuf> {
 
 /// Find the transcript to point the agent at, or say why there is none.
 fn find_transcript(agent: AgentKind, arg: &str, env: &Env) -> Result<PathBuf> {
-    let projects = projects_dir(agent, env);
     if agent == AgentKind::OpenCode && !arg.ends_with(".jsonl") {
         return opencode_transcript(arg, env);
     }
     if arg.ends_with(".jsonl") && Path::new(arg).is_file() {
         return absolute(Path::new(arg));
     }
+    let Some(projects) = projects_dir(agent, env) else {
+        return failed("handoff: HOME is not set".to_string());
+    };
     if !arg.is_empty() {
         if arg.contains('/') {
             return failed(format!("handoff: not a session id: {arg}"));
@@ -392,6 +395,23 @@ mod tests {
         assert_eq!(
             err.to_string(),
             "handoff: no Claude Code session found for /x"
+        );
+    }
+
+    #[test]
+    fn without_home_the_current_directory_is_never_searched() {
+        let env = Env::default();
+        assert_eq!(projects_dir(AgentKind::Claude, &env), None);
+        assert_eq!(projects_dir(AgentKind::Pi, &env), None);
+        assert_eq!(
+            handoff(&args(&["zz"]), &env).unwrap_err().to_string(),
+            "handoff: HOME is not set"
+        );
+        // A config folder needs no HOME.
+        let env = Env::from_pairs([("CLAUDE_CONFIG_DIR", "/c")]);
+        assert_eq!(
+            projects_dir(AgentKind::Claude, &env),
+            Some(PathBuf::from("/c/projects"))
         );
     }
 
