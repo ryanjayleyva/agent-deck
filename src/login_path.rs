@@ -1,6 +1,6 @@
 //! The PATH of the user's own interactive login shell, so agents installed through
 //! `~/.zshrc` or `~/.bashrc` exports are found when the popup was started with a bare PATH.
-//! Port of `lib/login-path.sh`, plus a time limit and an output cap.
+//! Port of the shell launcher's `lib/login-path.sh`, plus a time limit and an output cap.
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -216,7 +216,7 @@ mod tests {
         // A relative path to a real executable (tests run in the crate root) is still ignored.
         for shell in [
             plain.as_os_str(),
-            "tests/run.sh".as_ref(),
+            ".githooks/pre-commit".as_ref(),
             d.path().as_os_str(),
         ] {
             let env = Env::from_pairs([("SHELL", shell), ("PATH", "/nonexistent".as_ref())]);
