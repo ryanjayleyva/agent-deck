@@ -40,7 +40,7 @@ pub struct Terminal {
 
 /// Run stty on the terminal that stdin is attached to.
 fn stty(args: &[&str]) -> io::Result<String> {
-    let out = Command::new("stty")
+    let out = Command::new("/bin/stty")
         .args(args)
         .stdin(Stdio::inherit())
         .stderr(Stdio::null())
