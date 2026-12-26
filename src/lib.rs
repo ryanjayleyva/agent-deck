@@ -97,7 +97,8 @@ fn printed(text: String) -> Result<Output> {
 }
 
 /// Run one subcommand from `COMMANDS`; any other first argument is a usage error.
-/// `-h` or `--help` alone, or after a subcommand's name, prints usage and exits 0.
+/// `-h` or `--help` alone, or after a subcommand's name, prints usage and exits 0;
+/// `-V` or `--version` alone prints the version and exits 0.
 /// The caller prints and copies the output.
 pub fn run(args: &[String], env: &Env) -> Result<Output> {
     let Some((name, rest)) = args.split_first() else {
@@ -108,6 +109,9 @@ pub fn run(args: &[String], env: &Env) -> Result<Output> {
             "{}\n\nRun `agent-deck <command> --help` for the usage of a command.",
             usage()
         ));
+    }
+    if matches!(name.as_str(), "-V" | "--version") && rest.is_empty() {
+        return printed(format!("agent-deck {}", env!("CARGO_PKG_VERSION")));
     }
     match COMMANDS.iter().find(|(command, ..)| command == name) {
         Some((_, text, _)) if matches!(rest, [flag] if is_help(flag)) => {
@@ -144,6 +148,21 @@ mod tests {
     fn run_unknown_command_prints_usage() {
         let err = run(&args(&["bogus"]), &Env::default()).unwrap_err();
         assert_eq!(err.to_string(), usage());
+    }
+
+    #[test]
+    fn version_prints_the_cargo_version_and_exits_zero() {
+        for flag in ["-V", "--version"] {
+            let out = run(&args(&[flag]), &Env::default()).unwrap();
+            assert_eq!(out.exit_code, 0);
+            assert!(out.stdout.starts_with("agent-deck "), "{}", out.stdout);
+            assert!(
+                out.stdout.ends_with(env!("CARGO_PKG_VERSION")),
+                "{}",
+                out.stdout
+            );
+        }
+        assert!(run(&args(&["--version", "x"]), &Env::default()).is_err());
     }
 
     #[test]
