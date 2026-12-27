@@ -3,7 +3,7 @@
 //! shell launcher. Enter, number keys and ctrl+e are left to the launch tests.
 //!
 //! agent-deck no longer installs agents and tags no row, so its frames differ from the shell's
-//! in exactly three ways (see [`shell_as_ours`] and [`ours_as_shell`]); everything else is
+//! in exactly four ways (see [`shell_as_ours`] and [`ours_as_shell`]); everything else is
 //! compared byte for byte.
 
 mod common;
@@ -228,6 +228,8 @@ fn count_frames(out: &[u8]) -> usize {
 
 /// The tag the shell puts after the name of the agent launched last; agent-deck prints none.
 const LAST_USED_TAG: &str = "   (Last used)";
+/// The banner title the shell prints; agent-deck prints its own name.
+const SHELL_TITLE: &str = "Rex Agent Launcher";
 /// What ends every row of the list: the padding, then the right edge of the box.
 const ROW_END: &str = "\x1b[0m\x1b[2m│\x1b[0m";
 
@@ -242,7 +244,7 @@ fn ours_as_shell(line: &str) -> String {
     line.to_string()
 }
 
-/// Map one line of the shell's frame to what agent-deck prints, for two differences:
+/// Map one line of the shell's frame to what agent-deck prints, for three differences:
 ///
 /// 1. A row carrying `   (Last used)` loses it, and the same number of columns goes back as
 ///    spaces just before the right edge (the tag sat in the padding, so the row keeps its
@@ -251,6 +253,7 @@ fn ours_as_shell(line: &str) -> String {
 /// 2. Where the shell prints ` Install: <url>` under the description, agent-deck prints an
 ///    empty line. The url cannot be recovered from agent-deck's frame, so the shell's line is
 ///    emptied instead. Only a line that is exactly that dim text qualifies.
+/// 3. The banner reads `Rex Agent Launcher` in the shell and `agent-deck` here.
 fn shell_as_ours(line: &str) -> String {
     let body = line.trim_end_matches(['\r', '\n']);
     let line_end = &line[body.len()..];
@@ -259,6 +262,9 @@ fn shell_as_ours(line: &str) -> String {
         let after = &after[LAST_USED_TAG.len()..];
         let give_back = " ".repeat(LAST_USED_TAG.chars().count());
         return format!("{before}{after}{give_back}{ROW_END}{line_end}");
+    }
+    if body.contains(SHELL_TITLE) {
+        return line.replacen(SHELL_TITLE, "agent-deck", 1);
     }
     let is_install_line = body.starts_with(" \x1b[2mInstall: ") && body.ends_with("\x1b[0m");
     if is_install_line {
@@ -522,6 +528,15 @@ mod normalizer {
             "\r\n",
             " \x1b[2mInstall: cut",
         ] {
+            assert_eq!(shell_as_ours(same), same);
+        }
+    }
+
+    #[test]
+    fn the_shells_banner_title_becomes_ours_and_other_lines_stay() {
+        let shell = " \x1b[1mRex Agent Launcher\x1b[0m\r\n";
+        assert_eq!(shell_as_ours(shell), " \x1b[1magent-deck\x1b[0m\r\n");
+        for same in [" \x1b[1magent-deck\x1b[0m\r\n", " rex agent launcher\r\n"] {
             assert_eq!(shell_as_ours(same), same);
         }
     }
