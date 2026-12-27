@@ -49,8 +49,9 @@ pub fn open_pty(size: PtySize) -> PtyPair {
     panic!("could not open a pty after 20 tries: {last:?}");
 }
 
-/// The shell's error prefixes (`handoff: ` at the start of a line, `opencode-export: `) as
-/// agent-deck says them. A decided difference: the shell's script names mean nothing now.
+/// The shell's error prefixes (`handoff: ` at the start of a line, `opencode-export: `) and its
+/// cache folder (`/rex-agent-launcher/opencode`) as agent-deck says them. Decided differences:
+/// the shell's script names mean nothing now.
 #[allow(dead_code)] // only the shell comparison tests use it
 pub fn shell_messages_as_ours(s: &str) -> String {
     s.split_inclusive('\n')
@@ -60,4 +61,5 @@ pub fn shell_messages_as_ours(s: &str) -> String {
         })
         .collect::<String>()
         .replace("opencode-export: ", "agent-deck export: ")
+        .replace("/rex-agent-launcher/opencode", "/agent-deck/opencode")
 }

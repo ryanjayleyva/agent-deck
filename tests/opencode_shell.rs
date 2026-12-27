@@ -265,7 +265,6 @@ fn run(fx: &Fx, spec: &Spec, rust: bool) -> Out {
             s
         } else {
             common::shell_messages_as_ours(&s)
-                .replace("/rex-agent-launcher/opencode", "/agent-deck/opencode")
         }
     };
     let mut files = vec![];
