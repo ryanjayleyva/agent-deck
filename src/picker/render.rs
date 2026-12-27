@@ -166,7 +166,7 @@ pub(crate) fn render(screen: &Screen) -> Frame {
                 out += &format!(" {color}{row}{reset}\n");
             }
         }
-        Banner::Title => out += &format!("{accent}▌{reset}{bold}Rex Agent Launcher{reset}\n"),
+        Banner::Title => out += &format!("{accent}▌{reset}{bold}agent-deck{reset}\n"),
     }
     let dir = launch_dir(screen.cwd, screen.home, screen.columns);
     out += &format!("{dim}{LAUNCH_LABEL}{dir}{reset}\n");
@@ -326,7 +326,7 @@ mod tests {
     ];
 
     const DEFAULT_40X12: &[&str] = &[
-        "\x1b[2J\x1b[H\x1b[?25l\x1b[34m▌\x1b[0m\x1b[1mRex Agent Launcher\x1b[0m",
+        "\x1b[2J\x1b[H\x1b[?25l\x1b[34m▌\x1b[0m\x1b[1magent-deck\x1b[0m",
         "\x1b[2mLaunch in ~/work/project\x1b[0m",
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mInstalled (3)\x1b[0m\x1b[2m \x1b[0m\x1b[2m──────────────────────\x1b[0m\x1b[2m╮\x1b[0m",
@@ -339,7 +339,7 @@ mod tests {
     ];
 
     const DEFAULT_20X8: &[&str] = &[
-        "\x1b[2J\x1b[H\x1b[?25l\x1b[34m▌\x1b[0m\x1b[1mRex Agent Launcher\x1b[0m",
+        "\x1b[2J\x1b[H\x1b[?25l\x1b[34m▌\x1b[0m\x1b[1magent-deck\x1b[0m",
         "\x1b[2mLaunch in …/project\x1b[0m",
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mInstalled (3)\x1b[0m\x1b[2m \x1b[0m\x1b[2m──\x1b[0m\x1b[2m╮\x1b[0m",
@@ -397,7 +397,7 @@ mod tests {
     ];
 
     const SCROLLED_LIST: &[&str] = &[
-        "\x1b[2J\x1b[H\x1b[?25l\x1b[34m▌\x1b[0m\x1b[1mRex Agent Launcher\x1b[0m",
+        "\x1b[2J\x1b[H\x1b[?25l\x1b[34m▌\x1b[0m\x1b[1magent-deck\x1b[0m",
         "\x1b[2mLaunch in ~/work/project\x1b[0m",
         "",
         "\x1b[2m╭\x1b[0m\x1b[2m─ \x1b[0m\x1b[1mNot installed (2)\x1b[0m\x1b[2m \x1b[0m\x1b[2m───────\x1b[0m\x1b[2m \x1b[0m\x1b[2m▲ 3 more\x1b[0m\x1b[2m ─\x1b[0m\x1b[2m╮\x1b[0m",
