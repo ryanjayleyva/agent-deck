@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- The picker banner reads "agent-deck" (was "Rex Agent Launcher").
+
 ## [1.0.0] - 2026-12-26
 
 This is the first Rust release. It replaces the zsh launcher that was called
