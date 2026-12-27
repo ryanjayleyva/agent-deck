@@ -1,6 +1,6 @@
 # agent-deck
 
-![agent-deck in a Rex window](assets/rex-agent-launcher-preview.png)
+![agent-deck in a Rex window](assets/agent-deck-preview.png)
 
 Switch agents, not context.
 
